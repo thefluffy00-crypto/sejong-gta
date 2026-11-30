@@ -14,6 +14,10 @@ database_name = "serbi"
 database_id = "bc189467-2c56-416b-a825-59b50372efa4"
 migrations_dir = "migrations"
 
+# Workers AI (무료 하루 1만 Neuron). AI 검열에 씀
+[ai]
+binding = "AI"
+
 [observability]
 enabled = true
 

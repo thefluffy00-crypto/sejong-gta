@@ -609,7 +609,7 @@ async function viewAdmin() {
       ...[1, 2, 3, 0].map((g) => h('div', {}, h('b', { class: 'num' }, stats.users.find((r) => r.grade === g)?.n || 0), h('span', {}, g ? g + '학년' : '졸업'))),
       h('div', {}, h('b', { class: 'num' }, stats.posts), h('span', {}, '글')),
       h('div', {}, h('b', { class: 'num' }, stats.comments), h('span', {}, '댓글')),
-      h('div', {}, h('b', { style: stats.ai ? 'color:var(--accent)' : 'color:var(--muted)' }, stats.ai ? '켜짐' : '꺼짐'), h('span', {}, 'AI 검열'))),
+      h('div', {}, h('b', { style: stats.ai ? 'color:var(--accent)' : 'color:var(--muted)' }, ({ claude: 'Claude', 'workers-ai': '무료 AI' })[stats.ai] || '꺼짐'), h('span', {}, 'AI 검열'))),
     h('section', { class: 'sec' },
       h('div', { class: 'sec-h' }, h('h3', {}, '신고 ', h('span', { class: 'cc' }, reports.length || ''))),
       reports.length ? reports.map((r) => h('div', { class: 'report' },
@@ -624,6 +624,22 @@ async function viewAdmin() {
           h('button', { class: 'btn danger', type: 'button', onclick: () => act(r, 'ban') }, '작성자 정지'),
           h('button', { class: 'btn link', type: 'button', onclick: () => act(r, 'dismiss') }, '문제없음'))))
         : h('p', { class: 'muted', style: 'margin:14px 0' }, '처리할 신고가 없습니다.')),
+    (() => {
+      const ta2 = h('textarea', { class: 'input short', placeholder: '시험할 문장 (저장되지 않음)', maxlength: '2000' });
+      const out = h('div', { class: 'small', style: 'margin-top:10px;white-space:pre-wrap' });
+      const btn = h('button', { class: 'btn', type: 'button', onclick: async () => {
+        btn.disabled = true; btn.textContent = '검사 중…'; out.textContent = '';
+        try {
+          const r = await api('/admin/ai-test', { method: 'POST', body: { body: ta2.value } });
+          out.replaceChildren(
+            h('div', {}, h('b', {}, '단어 검열: '), masked(r.pre)),
+            h('div', {}, h('b', {}, 'AI 검열 뒤: '), masked(r.out)),
+            h('div', { class: 'muted' }, r.used ? `판정 ${({ ok: '통과', review: '검토 필요', block: '차단' })[r.verdict]}${r.reason ? ' · ' + r.reason : ''} · ${r.model} · ${r.ms}ms` : `AI가 응답하지 않아 단어 검열만 적용됨 (${r.ms}ms)`));
+        } catch (x) { out.textContent = x.message; }
+        btn.disabled = false; btn.textContent = '시험';
+      } }, '시험');
+      return box('AI 검열 시험', h('p', { class: 'small muted', style: 'margin:0 0 10px' }, '문장을 넣으면 실제 글쓰기와 같은 검열을 거친 결과를 보여 줍니다. 글은 저장되지 않습니다.'), ta2, h('div', { class: 'row', style: 'margin-top:8px' }, btn), out);
+    })(),
     box('검열·가입 설정', sf),
     box('예전 글에 다시 적용', h('p', { class: 'small muted', style: 'margin:0 0 10px' }, '이름 목록을 바꾼 뒤 이미 올라온 글과 댓글에도 적용합니다.'),
       h('button', { class: 'btn', type: 'button', onclick: (e) => recensor(e.currentTarget) }, '다시 적용')),

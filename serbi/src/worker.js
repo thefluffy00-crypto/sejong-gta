@@ -2,7 +2,7 @@
 // 정적 파일(public/)은 Workers Static Assets가 먼저 내보내고, /api/* 만 여기로 온다.
 
 import { makeCensor } from './censor.js';
-import { aiModerate } from './ai-moderate.js';
+import { aiModerate, aiProvider } from './ai-moderate.js';
 // 화면 파일은 Worker 안에 텍스트로 묶어서 내보낸다 (wrangler.toml의 [[rules]] Text).
 // 별도 정적 파일 업로드 단계가 없어서 배포가 한 번의 API 호출로 끝난다.
 import INDEX_HTML from '../public/index.html';
@@ -577,7 +577,7 @@ on('GET', '/api/admin/settings', async ({ env }) => {
   ]);
   return json({
     settings: { ...s, school_year_now: schoolYear(s) },
-    stats: { users: users.results, posts: posts.results[0].n, comments: comments.results[0].n, ai: !!env.ANTHROPIC_API_KEY },
+    stats: { users: users.results, posts: posts.results[0].n, comments: comments.results[0].n, ai: aiProvider(env) },
   });
 }, { admin: true });
 
@@ -649,6 +649,17 @@ on('POST', '/api/admin/action', async ({ req, env }) => {
   st.push(env.DB.prepare('UPDATE reports SET resolved = 1 WHERE target_type = ? AND target_id = ?').bind(type, id));
   await env.DB.batch(st);
   return json({ ok: true });
+}, { admin: true });
+
+// 관리자 시험용: 글을 저장하지 않고 단어 검열 + AI 검열 결과만 본다. models로 Workers AI 모델을 바꿔 볼 수 있다.
+on('POST', '/api/admin/ai-test', async ({ req, env }) => {
+  const b = await body(req);
+  const c = await getCensor(env);
+  const pre = { body: c(String(b.body ?? '').slice(0, 2000)).text };
+  const models = Array.isArray(b.models) ? b.models.map(String).filter((m) => m.startsWith('@cf/')).slice(0, 3) : undefined;
+  const t0 = Date.now();
+  const r = await aiModerate(env, pre, { models });
+  return json({ pre: pre.body, out: r.fields.body, verdict: r.verdict, reason: r.reason, used: r.used, model: r.model, ms: Date.now() - t0 });
 }, { admin: true });
 
 // 이름 목록을 바꾼 뒤 예전 글에도 다시 적용. 원문이 없으니 이미 가린 글에 한 번 더 도는 셈이라 안전함.

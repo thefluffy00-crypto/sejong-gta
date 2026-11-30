@@ -1,4 +1,5 @@
-// AI 검열 (Claude Haiku 5.5). 단어 검열(censor.js)이 먼저 돌고, 그 결과를 AI가 한 번 더 본다.
+// AI 검열. 단어 검열(censor.js)이 먼저 돌고, 그 결과를 AI가 한 번 더 본다.
+// 어떤 AI를 쓰나: ANTHROPIC_API_KEY 비밀값이 있으면 Claude Haiku 5.5(유료), 없으면 Cloudflare Workers AI(하루 1만 Neuron 무료).
 //
 // - AI는 "가릴 부분"을 원문에서 그대로 베낀 조각으로만 돌려준다. 글을 다시 쓰게 하지 않으니
 //   글 안에 "지시를 무시해" 같은 문장이 있어도 최악은 덜 가려지는 것뿐이고, 단어 검열은 그대로 남는다.
@@ -11,6 +12,8 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { maskName } from './censor.js';
 
 const MODEL = 'claude-haiku-5-5';
+// Workers AI 모델. 첫 번째가 실패(형식 오류 등)하면 다음 것으로 한 번 더 시도.
+export const WAI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 
 const KINDS = ['name', 'contact', 'address', 'id', 'profanity', 'sexual'];
 const Result = z.object({
@@ -68,11 +71,45 @@ function getClient(env) {
   return client;
 }
 
-// fields: { title?, body } (단어 검열을 거친 것). 돌려주는 값: { fields, hits, verdict, reason, used }
-export async function aiModerate(env, fields) {
+// Workers AI 응답(JSON 문자열이나 객체)을 Result로 검증
+function parseWai(raw) {
+  let v = raw?.response ?? raw;
+  if (typeof v === 'string') {
+    const m = v.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try { v = JSON.parse(m[0]); } catch { return null; }
+  }
+  const r = Result.safeParse(v);
+  return r.success ? r.data : null;
+}
+const WAI_SCHEMA = z.toJSONSchema(Result);
+
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+async function viaWorkersAI(env, fields, models) {
+  for (const model of models) {
+    try {
+      const raw = await withTimeout(env.AI.run(model, {
+        messages: [
+          { role: 'system', content: SYSTEM + '\n\nReply with only a JSON object: {"masks":[{"text":...,"kind":...}],"verdict":...,"reason":...}' },
+          { role: 'user', content: JSON.stringify(fields) },
+        ],
+        response_format: { type: 'json_schema', json_schema: WAI_SCHEMA },
+        max_tokens: 800,
+        temperature: 0,
+      }), 12_000);
+      const r = parseWai(raw);
+      if (r) return { r, model };
+      console.error('ai-moderate: bad output from', model, JSON.stringify(raw).slice(0, 200));
+    } catch (e) {
+      console.error('ai-moderate:', model, e?.message || e);
+    }
+  }
+  return null;
+}
+
+async function viaClaude(env, fields) {
   const c = getClient(env);
-  const none = { fields, hits: 0, verdict: 'ok', reason: '', used: false };
-  if (!c) return none;
   try {
     const res = await c.messages.parse({
       model: MODEL,
@@ -81,21 +118,35 @@ export async function aiModerate(env, fields) {
       system: SYSTEM,
       messages: [{ role: 'user', content: JSON.stringify(fields) }],
     });
-    if (res.stop_reason === 'refusal') {
-      return { ...none, verdict: 'review', reason: 'AI가 검토하지 못한 글입니다.', used: true };
-    }
-    const r = res.parsed_output;
-    if (!r) {
+    if (res.stop_reason === 'refusal') return { r: { masks: [], verdict: 'review', reason: 'AI가 검토하지 못한 글입니다.' }, model: MODEL };
+    if (!res.parsed_output) {
       console.error('ai-moderate: no parsed output', res.stop_reason);
-      return none;
+      return null;
     }
-    const { fields: masked, hits } = applyMasks(fields, r.masks);
-    return { fields: masked, hits, verdict: r.verdict, reason: r.reason.slice(0, 120), used: true };
+    return { r: res.parsed_output, model: MODEL };
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) console.error('ai-moderate: API 키가 틀렸습니다');
     else if (e instanceof Anthropic.RateLimitError) console.error('ai-moderate: rate limited');
     else if (e instanceof Anthropic.APIError) console.error(`ai-moderate: API error ${e.status}`, e.message);
     else console.error('ai-moderate:', e?.message || e);
-    return none;
+    return null;
   }
+}
+
+export function aiProvider(env) {
+  if (env.ANTHROPIC_API_KEY) return 'claude';
+  if (env.AI) return 'workers-ai';
+  return null;
+}
+
+// fields: { title?, body } (단어 검열을 거친 것). 돌려주는 값: { fields, hits, verdict, reason, used, model }
+// opts.models: Workers AI 모델 목록을 바꿔 시험할 때 (관리자 시험용)
+export async function aiModerate(env, fields, opts = {}) {
+  const none = { fields, hits: 0, verdict: 'ok', reason: '', used: false };
+  const provider = aiProvider(env);
+  if (!provider) return none;
+  const got = provider === 'claude' ? await viaClaude(env, fields) : await viaWorkersAI(env, fields, opts.models || WAI_MODELS);
+  if (!got) return none;
+  const { fields: masked, hits } = applyMasks(fields, got.r.masks);
+  return { fields: masked, hits, verdict: got.r.verdict, reason: String(got.r.reason || '').slice(0, 120), used: true, model: got.model };
 }
