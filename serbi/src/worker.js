@@ -190,14 +190,29 @@ function requireWriter(u) {
   }
 }
 
-function listRow(r, u) {
+// 글마다 바뀌는 아이디: HMAC(비밀키, 글번호:사용자). 같은 글 안에서는 같고, 글이 바뀌면 달라진다.
+// 비밀키(PEPPER) 없이는 두 아이디가 같은 사람인지 알 수 없다.
+const TAG_ABC = 'abcdefghijkmnpqrstuvwxyz23456789';
+let tagKey = null;
+async function tagOf(env, postId, userId) {
+  if (!tagKey) {
+    tagKey = await crypto.subtle.importKey('raw', enc.encode('serbi-tag:' + (env.PEPPER || 'dev')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  }
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', tagKey, enc.encode(postId + ':' + userId)));
+  let t = '';
+  for (let i = 0; i < 8; i++) t += TAG_ABC[mac[i] & 31];
+  return t;
+}
+
+async function listRow(env, r, u) {
   const hide = r.hidden && !isAdmin(u);
   return {
-    id: r.id, board: r.board, title: hide ? '신고가 쌓여 가려진 글입니다' : r.title,
+    id: r.id, board: r.board, title: hide ? '신고가 쌓여 가려진 글입니다' : r.title, author: await tagOf(env, r.id, r.user_id),
     created_at: r.created_at, likes: r.like_count, comments: r.comment_count, views: r.view_count,
     hidden: !!r.hidden, hot: r.like_count >= HOT_LIKES,
   };
 }
+const listRows = (env, rows, u) => Promise.all(rows.map((r) => listRow(env, r, u)));
 
 // ---------- 라우트 ----------
 const routes = [];
@@ -213,20 +228,24 @@ on('POST', '/api/signup', async ({ req, env }) => {
   const b = await body(req);
   const hakbun = String(b.hakbun ?? '').trim();
   if (!HAKBUN_RE.test(hakbun)) fail(400, '학번은 학년(1)·반(2)·번호(2) 다섯 자리입니다. 예: 10315');
+  const loginId = String(b.id ?? '').trim();
+  const pwIn = String(b.pw ?? '');
+  checkNewId(loginId);
+  checkNewPw(pwIn, hakbun, loginId);
   if (!b.agree) fail(400, '이용 규칙에 동의해 주세요.');
   const s = await getSettings(env, true);
   if (s.signup_code && !safeEq(String(b.code ?? '').trim(), s.signup_code)) fail(403, '가입 코드가 맞지 않습니다. 반 단톡방이나 공지에서 확인해 주세요.');
   if (s.roster.length && !s.roster.map(String).includes(hakbun)) fail(403, '올해 명단에 없는 학번입니다. 관리자에게 문의해 주세요.');
 
   const year = schoolYear(s);
-  const dup = await env.DB.prepare('SELECT 1 FROM users WHERE (join_year = ? AND hakbun = ?) OR login_id = ?')
-    .bind(year, hakbun, hakbun).first();
+  const dup = await env.DB.prepare('SELECT 1 FROM users WHERE join_year = ? AND hakbun = ?').bind(year, hakbun).first();
   if (dup) fail(409, '이미 가입된 학번입니다. 본인이 가입한 적이 없다면 관리자에게 알려 주세요.');
+  if (await env.DB.prepare('SELECT 1 FROM users WHERE login_id = ?').bind(loginId).first()) fail(409, '이미 쓰는 아이디입니다.');
 
-  const pw = await hashPw(hakbun, env);
+  const pw = await hashPw(pwIn, env);
   const r = await env.DB.prepare(
-    `INSERT INTO users (login_id, hakbun, join_year, grade, pw, must_change, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)`
-  ).bind(hakbun, hakbun, year, Number(hakbun[0]), pw, now()).run();
+    `INSERT INTO users (login_id, hakbun, join_year, grade, pw, must_change, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)`
+  ).bind(loginId, hakbun, year, Number(hakbun[0]), pw, now()).run();
   const id = r.meta.last_row_id;
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
   return json({ me: meOf(u) }, 201, { 'set-cookie': await newSession(env, id) });
@@ -264,13 +283,21 @@ on('GET', '/api/me', async ({ u, env }) => {
   return json({ me: meOf(u), boards: boardsFor(u), dday: { date: s.dday_date, label: s.dday_label } });
 }, { anon: true });
 
+function checkNewId(nid) {
+  if (!/^[A-Za-z0-9_]{4,20}$/.test(nid)) fail(400, '아이디는 영문·숫자·밑줄(_) 4~20자입니다.');
+  if (/^[\d_]+$/.test(nid)) fail(400, '숫자로만 된 아이디는 학번과 헷갈려서 쓸 수 없습니다.');
+}
+function checkNewPw(next, hakbun, loginId) {
+  if (next.length < 8 || next.length > 64) fail(400, '비밀번호는 8~64자로 해 주세요.');
+  if (/^\d+$/.test(next)) fail(400, '숫자로만 된 비밀번호는 쓸 수 없습니다.');
+  if (next === hakbun || next.toLowerCase() === String(loginId).toLowerCase()) fail(400, '학번이나 아이디와 다른 비밀번호를 써 주세요.');
+}
+
 on('POST', '/api/account/password', async ({ req, env, u }) => {
   const b = await body(req);
   if (!(await checkPw(String(b.current ?? ''), u.pw, env))) fail(400, '지금 비밀번호가 틀렸습니다.');
   const next = String(b.next ?? '');
-  if (next.length < 8 || next.length > 64) fail(400, '새 비밀번호는 8~64자로 해 주세요.');
-  if (/^\d+$/.test(next)) fail(400, '숫자로만 된 비밀번호는 쓸 수 없습니다 (학번·생일은 남이 맞히기 쉬워요).');
-  if (next === u.hakbun || next.toLowerCase() === u.login_id.toLowerCase()) fail(400, '학번이나 아이디와 다른 비밀번호를 써 주세요.');
+  checkNewPw(next, u.hakbun, u.login_id);
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET pw = ?, must_change = 0 WHERE id = ?').bind(await hashPw(next, env), u.id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
@@ -283,8 +310,7 @@ on('POST', '/api/account/id', async ({ req, env, u }) => {
   const b = await body(req);
   if (!(await checkPw(String(b.pw ?? ''), u.pw, env))) fail(400, '비밀번호가 틀렸습니다.');
   const nid = String(b.id ?? '').trim();
-  if (!/^[A-Za-z0-9_]{4,20}$/.test(nid)) fail(400, '아이디는 영문·숫자·밑줄(_) 4~20자입니다.');
-  if (/^[\d_]+$/.test(nid)) fail(400, '숫자로만 된 아이디는 다른 학생의 학번과 겹칠 수 있어서 쓸 수 없습니다.');
+  checkNewId(nid);
   const dup = await env.DB.prepare('SELECT 1 FROM users WHERE login_id = ? AND id != ?').bind(nid, u.id).first();
   if (dup) fail(409, '이미 쓰는 아이디입니다.');
   await env.DB.prepare('UPDATE users SET login_id = ? WHERE id = ?').bind(nid, u.id).run();
@@ -322,8 +348,8 @@ on('GET', '/api/home', async ({ env, u }) => {
     env.DB.prepare('SELECT * FROM posts WHERE board = ? AND deleted = 0 ORDER BY id DESC LIMIT 6').bind(id)));
   return json({
     dday: { date: s.dday_date, label: s.dday_label },
-    hot: hot.results.map((r) => listRow(r, u)),
-    latest: Object.fromEntries(boards.map((id, i) => [id, latest[i].results.map((r) => listRow(r, u))])),
+    hot: await listRows(env, hot.results, u),
+    latest: Object.fromEntries(await Promise.all(boards.map(async (id, i) => [id, await listRows(env, latest[i].results, u)]))),
   });
 });
 
@@ -354,7 +380,7 @@ on('GET', '/api/posts', async ({ env, u, url }) => {
     env.DB.prepare(`SELECT * FROM posts WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).bind(...args, PAGE, (page - 1) * PAGE),
   ]);
   const total = cnt.results[0].n;
-  return json({ board, page, pages: Math.max(1, Math.ceil(total / PAGE)), total, posts: rows.results.map((r) => listRow(r, u)) });
+  return json({ board, page, pages: Math.max(1, Math.ceil(total / PAGE)), total, posts: await listRows(env, rows.results, u) });
 });
 
 async function loadPost(env, u, id) {
@@ -371,26 +397,19 @@ on('GET', '/api/posts/:id', async ({ env, u, p: { id } }) => {
     env.DB.prepare('SELECT * FROM comments WHERE post_id = ? ORDER BY id').bind(id),
     env.DB.prepare('SELECT 1 FROM likes WHERE post_id = ? AND user_id = ?').bind(id, u.id),
   ]);
-  // 익명 번호: 글쓴이는 '글쓴이', 나머지는 처음 댓글 단 순서대로 익명1, 익명2 …
-  const nums = new Map();
-  const comments = cm.results.map((c) => {
-    let label;
-    if (c.user_id === p.user_id) label = '글쓴이';
-    else {
-      if (!nums.has(c.user_id)) nums.set(c.user_id, nums.size + 1);
-      label = '익명' + nums.get(c.user_id);
-    }
+  const comments = await Promise.all(cm.results.map(async (c) => {
+    const label = await tagOf(env, p.id, c.user_id);
     const gone = c.deleted || (c.hidden && !isAdmin(u));
     return {
       id: c.id, parent_id: c.parent_id, created_at: c.created_at, label,
       body: c.deleted ? '삭제된 댓글입니다.' : c.hidden && !isAdmin(u) ? '신고가 쌓여 가려진 댓글입니다.' : c.body,
-      gone: !!gone, hidden: !!c.hidden, mine: c.user_id === u.id,
+      gone: !!gone, hidden: !!c.hidden, mine: c.user_id === u.id, op: c.user_id === p.user_id,
     };
-  });
+  }));
   const hide = p.hidden && !isAdmin(u);
   return json({
     post: {
-      id: p.id, board: p.board, title: hide ? '신고가 쌓여 가려진 글입니다' : p.title,
+      id: p.id, board: p.board, author: await tagOf(env, p.id, p.user_id), title: hide ? '신고가 쌓여 가려진 글입니다' : p.title,
       body: hide ? '신고가 여러 번 들어와서 운영진이 확인할 때까지 가려 두었습니다.' : p.body,
       created_at: p.created_at, edited_at: p.edited_at, likes: p.like_count, views: p.view_count + 1,
       liked: !!lk.results.length, mine: p.user_id === u.id, hidden: !!p.hidden, hot: p.like_count >= HOT_LIKES,

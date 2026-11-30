@@ -97,12 +97,12 @@ function paintTop() {
   tabs.hidden = !inside;
   if (!S.me) { who.replaceChildren(); tabs.replaceChildren(); return; }
   const dd = ddayText(S.dday);
-  who.replaceChildren(
+  who.replaceChildren(...[
     dd ? h('span', { title: S.dday.label + ' ' + S.dday.date }, S.dday.label.replace(/^\d{4}학년도\s*/, '') + ' ', h('span', { class: 'dd' }, dd)) : null,
     h('a', { href: '#/me', title: '내 계정' }, h('span', { class: 'me idtxt' }, S.me.id + ' '), S.me.grade ? S.me.grade + '학년' : '졸업'),
     isAdmin() ? h('a', { href: '#/admin' }, '관리') : null,
     h('button', { type: 'button', onclick: logout }, '로그아웃'),
-  );
+  ].filter(Boolean));
   if (!inside) { tabs.replaceChildren(); return; }
   const cur = location.hash || '#/';
   const tab = (href, label, lock) => h('a', {
@@ -189,6 +189,14 @@ function viewGate(tab) {
         h('div', { class: 'field' }, h('label', { for: 'scode' }, '가입 코드'),
           h('input', { class: 'input', id: 'scode', name: 'code', autocomplete: 'off' }),
           h('span', { class: 'hint' }, '반 공지로 받은 코드')),
+        h('div', { class: 'field' }, h('label', { for: 'sid' }, '아이디'),
+          h('input', { class: 'input', id: 'sid', name: 'id', autocomplete: 'username', maxlength: '20' }),
+          h('span', { class: 'hint' }, '영문·숫자 4~20자. 로그인할 때만 쓰고 글에는 안 나옵니다.')),
+        h('div', { class: 'field' }, h('label', { for: 'spw' }, '비밀번호'),
+          h('input', { class: 'input', id: 'spw', name: 'pw', type: 'password', autocomplete: 'new-password' }),
+          h('span', { class: 'hint' }, '8자 이상, 숫자만으로는 안 됨')),
+        h('div', { class: 'field' }, h('label', { for: 'spw2' }, '비밀번호 확인'),
+          h('input', { class: 'input', id: 'spw2', name: 'pw2', type: 'password', autocomplete: 'new-password' })),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'agree' }),
           h('span', {}, h('a', { href: '#/rules', target: '_blank' }, '이용 규칙'), '에 동의하고, 본인 학번으로 가입합니다.')),
         err,
@@ -202,10 +210,11 @@ function viewGate(tab) {
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     err.textContent = '';
+    if (tab === 'signup' && f.pw.value !== f.pw2.value) { err.textContent = '비밀번호가 서로 다릅니다.'; btn.disabled = false; return; }
     try {
       const r = tab === 'login'
         ? await api('/login', { method: 'POST', body: { id: f.id.value, pw: f.pw.value } })
-        : await api('/signup', { method: 'POST', body: { hakbun: f.hakbun.value, code: f.code.value, agree: f.agree.checked } });
+        : await api('/signup', { method: 'POST', body: { hakbun: f.hakbun.value, code: f.code.value, id: f.id.value, pw: f.pw.value, agree: f.agree.checked } });
       await boot();
       go(r.me.must_change ? '#/change' : '#/');
     } catch (x) { err.textContent = x.message; btn.disabled = false; }
@@ -215,8 +224,9 @@ function viewGate(tab) {
     h('h1', { style: 'margin-bottom:22px' }, '세종고 학생 익명 게시판'),
     tabs, form,
     h('ul', { class: 'gate-note' },
-      h('li', {}, '처음 아이디와 비밀번호는 둘 다 학번입니다. 첫 로그인 때 비밀번호를 바꿉니다.'),
-      h('li', {}, '글과 댓글에 쓴 이름, 전화번호, 학번은 저장 전에 가려집니다. (김수호 → 김@호)'),
+      h('li', {}, '학번은 학년 게시판 권한과 중복 가입 확인에만 쓰고, 어디에도 표시되지 않습니다.'),
+      h('li', {}, '글쓴이는 글마다 바뀌는 무작위 아이디(예: 7enw8ijw)로만 보입니다.'),
+      h('li', {}, '글에 쓴 이름, 전화번호, 학번은 저장 전에 가려집니다. (김수호 → 김@호)'),
       h('li', {}, '비밀번호를 잊었으면 운영진에게 문의하세요. ', h('a', { href: '#/rules' }, '이용 규칙')))));
 }
 
@@ -224,8 +234,8 @@ function viewChange() {
   const err = h('p', { class: 'err' });
   const form = h('form', { class: 'gate', novalidate: true },
     h('h1', {}, '비밀번호 변경'),
-    h('p', { class: 'gate-sub', style: 'margin-bottom:18px' }, '지금 비밀번호는 학번이라 바꿔야 이용할 수 있습니다.'),
-    h('div', { class: 'field' }, h('label', { for: 'cc' }, '지금 비밀번호'),
+    h('p', { class: 'gate-sub', style: 'margin-bottom:18px' }, '임시 비밀번호로 로그인했습니다. 새 비밀번호를 정해야 이용할 수 있습니다.'),
+    h('div', { class: 'field' }, h('label', { for: 'cc' }, '임시 비밀번호'),
       h('input', { class: 'input', id: 'cc', name: 'current', type: 'password', autocomplete: 'current-password' })),
     h('div', { class: 'field' }, h('label', { for: 'cn' }, '새 비밀번호'),
       h('input', { class: 'input', id: 'cn', name: 'next', type: 'password', autocomplete: 'new-password' }),
@@ -235,7 +245,6 @@ function viewChange() {
     err,
     h('button', { class: 'btn primary', type: 'submit' }, '변경'),
     h('ul', { class: 'gate-note' },
-      h('li', {}, '아이디(지금은 학번)는 내 계정에서 바꿀 수 있습니다.'),
       h('li', {}, h('button', { type: 'button', class: 'btn link', style: 'padding:0', onclick: logout }, '로그아웃'))));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -313,17 +322,18 @@ async function viewBoard(id, page, q) {
       h('p', {}, q ? `"${q}" 검색 결과 ${d.total}건 · ` : '', q ? h('a', { href: '#/b/' + id }, '검색 해제') : desc),
       (b ? b.write : true) ? h('a', { class: 'btn primary', href: '#/write/' + (b ? id : 'free') }, '글쓰기') : null),
     h('ul', { class: 'tbl' },
-      h('li', { class: 'th', 'aria-hidden': 'true' }, h('span', {}, multi ? '게시판' : '번호'), h('span', { style: 'text-align:left' }, '제목'), h('span', {}, '날짜'), h('span', {}, '조회'), h('span', {}, '추천')),
+      h('li', { class: 'th', 'aria-hidden': 'true' }, h('span', {}, multi ? '게시판' : '번호'), h('span', { style: 'text-align:left' }, '제목'), h('span', { style: 'text-align:left' }, '글쓴이'), h('span', {}, '날짜'), h('span', {}, '조회'), h('span', {}, '추천')),
       d.posts.length ? d.posts.map((r) => h('li', { class: r.hidden ? 'hid' : null },
         h('a', { href: '#/p/' + r.id },
           h('span', { class: 'no' + (multi ? ' b' : '') + ' num' }, multi ? boardName(r.board) : r.id),
           h('span', { class: 't' },
             r.hot && id !== 'hot' ? h('span', { class: 'lbl hot' }, '인기') : null,
             r.title, r.comments ? h('span', { class: 'cc' }, r.comments) : null),
+          h('span', { class: 'tid' }, r.author),
           h('span', { class: 'c num' }, ago(r.created_at)),
           h('span', { class: 'c num' }, r.views),
           h('span', { class: 'c num' + (r.likes ? ' up' : '') }, r.likes),
-          h('span', { class: 'm' }, multi ? h('span', {}, boardName(r.board)) : null, h('span', {}, ago(r.created_at)), h('span', {}, '조회 ' + r.views), h('span', {}, '추천 ' + r.likes)))))
+          h('span', { class: 'm' }, h('span', { class: 'tid' }, r.author), multi ? h('span', {}, boardName(r.board)) : null, h('span', {}, ago(r.created_at)), h('span', {}, '조회 ' + r.views), h('span', {}, '추천 ' + r.likes)))))
         : h('li', { class: 'empty' }, q ? '검색 결과가 없습니다.' : '아직 글이 없습니다.')),
     d.pages > 1 ? h('nav', { class: 'pager', 'aria-label': '페이지' }, pages) : null);
 }
@@ -338,7 +348,7 @@ async function viewPost(id) {
   const setReply = (c) => {
     replyTo = c;
     toLine.hidden = !c;
-    toLine.replaceChildren(c ? [c.label + '에게 답글 ', h('button', { type: 'button', class: 'btn link', onclick: () => setReply(null) }, '취소')] : []);
+    toLine.replaceChildren(...(c ? [c.label + '에게 답글 ', h('button', { type: 'button', class: 'btn link', onclick: () => setReply(null) }, '취소')] : []));
     if (c) ta.focus();
   };
 
@@ -363,7 +373,8 @@ async function viewPost(id) {
   const kids = (pid) => comments.filter((c) => c.parent_id === pid);
   const cmtEl = (c, reply) => h('div', { class: 'cmt' + (reply ? ' reply' : '') + (c.gone ? ' gone' : '') },
     h('div', { class: 'h' },
-      h('span', { class: 'n' + (c.label === '글쓴이' ? ' op' : '') }, c.label),
+      h('span', { class: 'n tid' + (c.op ? ' op' : '') }, c.label),
+      c.op ? h('span', { class: 'opb' }, '글쓴이') : null,
       c.mine ? h('span', { class: 'muted' }, '나') : null,
       h('span', { class: 'd num', title: fullTime(c.created_at) }, ago(c.created_at)),
       c.hidden && isAdmin() ? h('span', { class: 'lbl hot' }, '가려짐') : null,
@@ -396,7 +407,7 @@ async function viewPost(id) {
         h('a', { class: 'bd', href: '#/b/' + p.board }, boardName(p.board)),
         h('h1', {}, p.hot ? h('span', { class: 'lbl hot' }, '인기') : null, masked(p.title)),
         h('div', { class: 'meta' },
-          h('span', { class: 'au' }, p.mine ? '익명 (나)' : '익명'),
+          h('span', { class: 'au' }, h('span', { class: 'tid' }, p.author), p.mine ? ' (나)' : ''),
           h('span', { class: 'num' }, fullTime(p.created_at)),
           p.edited_at ? h('span', {}, '수정됨') : null,
           h('span', {}, '조회 ', h('span', { class: 'num' }, p.views)),
