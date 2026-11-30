@@ -2,6 +2,29 @@
 // 정적 파일(public/)은 Workers Static Assets가 먼저 내보내고, /api/* 만 여기로 온다.
 
 import { makeCensor } from './censor.js';
+// 화면 파일은 Worker 안에 텍스트로 묶어서 내보낸다 (wrangler.toml의 [[rules]] Text).
+// 별도 정적 파일 업로드 단계가 없어서 배포가 한 번의 API 호출로 끝난다.
+import INDEX_HTML from '../public/index.html';
+import APP_JS from '../public/app.txt.js';
+import STYLE_CSS from '../public/style.css';
+
+const SECURITY_HEADERS = {
+  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'same-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+};
+const STATIC = {
+  '/': [INDEX_HTML, 'text/html; charset=utf-8'],
+  '/index.html': [INDEX_HTML, 'text/html; charset=utf-8'],
+  '/app.js': [APP_JS, 'text/javascript; charset=utf-8'],
+  '/style.css': [STYLE_CSS, 'text/css; charset=utf-8'],
+};
+function serveStatic(url) {
+  const f = STATIC[url.pathname];
+  if (!f) return new Response('없는 주소입니다.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+  return new Response(f[0], { headers: { 'content-type': f[1], 'cache-control': 'public, max-age=60', ...SECURITY_HEADERS } });
+}
 
 const BOARDS = [
   { id: 'notice', name: '공지', desc: '운영진 공지', adminWrite: true },
@@ -37,7 +60,7 @@ const fail = (status, message, extra) => { throw new HttpError(status, message, 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers },
   });
 }
 
@@ -655,7 +678,7 @@ on('POST', '/api/admin/reset-password', async ({ req, env }) => {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith('/api/')) return serveStatic(url);
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         const origin = req.headers.get('origin');
