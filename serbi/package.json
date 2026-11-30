@@ -4,10 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler d1 migrations apply serbi --local && wrangler dev",
-    "test": "node --test test/censor.test.mjs",
+    "test": "node --test test/censor.test.mjs test/ai-moderate.test.mjs",
     "deploy": "wrangler d1 migrations apply serbi --remote && wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "4.42.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "zod": "4.6.7"
   }
 }

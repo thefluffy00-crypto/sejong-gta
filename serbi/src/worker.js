@@ -2,6 +2,7 @@
 // 정적 파일(public/)은 Workers Static Assets가 먼저 내보내고, /api/* 만 여기로 온다.
 
 import { makeCensor } from './censor.js';
+import { aiModerate } from './ai-moderate.js';
 // 화면 파일은 Worker 안에 텍스트로 묶어서 내보낸다 (wrangler.toml의 [[rules]] Text).
 // 별도 정적 파일 업로드 단계가 없어서 배포가 한 번의 API 호출로 끝난다.
 import INDEX_HTML from '../public/index.html';
@@ -129,6 +130,28 @@ async function getSettings(env, fresh = false) {
 async function getCensor(env) {
   await getSettings(env);
   return cache.censor;
+}
+
+// 단어 검열 → AI 검열. fields는 { title?, body }. block이면 여기서 막는다.
+async function moderate(env, fields, { allowBlock = false } = {}) {
+  const c = await getCensor(env);
+  let hits = 0;
+  const pre = {};
+  for (const [k, v] of Object.entries(fields)) {
+    const r = c(v);
+    pre[k] = r.text;
+    hits += r.hits;
+  }
+  const ai = await aiModerate(env, pre);
+  const out = { fields: ai.fields, hits: hits + ai.hits, verdict: ai.verdict, reason: ai.reason, ai: ai.used };
+  if (out.verdict === 'block' && !allowBlock) fail(400, '올릴 수 없는 내용입니다. ' + (out.reason || '이용 규칙을 확인해 주세요.'));
+  return out;
+}
+// AI가 '검토 필요'로 본 글은 관리자 신고함에 넣는다 (user_id 0 = AI)
+async function aiReport(env, type, id, m) {
+  if (m.verdict !== 'review') return;
+  await env.DB.prepare('INSERT OR IGNORE INTO reports (target_type, target_id, user_id, reason, created_at) VALUES (?, ?, 0, ?, ?)')
+    .bind(type, id, 'AI: ' + (m.reason || '검토 필요'), now()).run();
 }
 function safeJson(s, d) { try { const v = JSON.parse(s); return Array.isArray(v) ? v : d; } catch { return d; } }
 
@@ -351,12 +374,15 @@ on('POST', '/api/account/delete', async ({ req, env, u }) => {
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
 });
 
-on('POST', '/api/preview', async ({ req, env }) => {
+const lastPreview = new Map(); // 미리보기도 AI를 부르므로 사람당 3초에 한 번 (인스턴스별, 대략)
+on('POST', '/api/preview', async ({ req, env, u }) => {
+  const t0 = lastPreview.get(u.id) || 0;
+  if (Date.now() - t0 < 3000) fail(429, '미리보기는 3초에 한 번만 할 수 있습니다.');
+  lastPreview.set(u.id, Date.now());
+  if (lastPreview.size > 5000) lastPreview.clear();
   const b = await body(req);
-  const c = await getCensor(env);
-  const t = c(String(b.title ?? ''));
-  const x = c(String(b.body ?? ''));
-  return json({ title: t.text, body: x.text, hits: t.hits + x.hits });
+  const m = await moderate(env, { title: String(b.title ?? '').slice(0, 80), body: String(b.body ?? '').slice(0, 10000) }, { allowBlock: true });
+  return json({ title: m.fields.title, body: m.fields.body, hits: m.hits, verdict: m.verdict, reason: m.reason, ai: m.ai });
 });
 
 on('GET', '/api/home', async ({ env, u }) => {
@@ -447,15 +473,14 @@ on('POST', '/api/posts', async ({ req, env, u }) => {
   const board = BOARD[b.board];
   if (!canWrite(u, board)) fail(403, '이 게시판에는 글을 쓸 수 없습니다.');
   if (now() - u.last_post_at < POST_GAP) fail(429, `글은 ${POST_GAP}초에 한 번만 쓸 수 있습니다.`);
-  const c = await getCensor(env);
-  const t = c(str(b.title, 1, 80, '제목'));
-  const x = c(str(b.body, 1, 10000, '내용'));
+  const m = await moderate(env, { title: str(b.title, 1, 80, '제목'), body: str(b.body, 1, 10000, '내용') });
   const [r] = await env.DB.batch([
     env.DB.prepare('INSERT INTO posts (board, user_id, title, body, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(board.id, u.id, t.text, x.text, now()),
+      .bind(board.id, u.id, m.fields.title, m.fields.body, now()),
     env.DB.prepare('UPDATE users SET last_post_at = ? WHERE id = ?').bind(now(), u.id),
   ]);
-  return json({ id: r.meta.last_row_id, hits: t.hits + x.hits }, 201);
+  await aiReport(env, 'post', r.meta.last_row_id, m);
+  return json({ id: r.meta.last_row_id, hits: m.hits }, 201);
 });
 
 on('PATCH', '/api/posts/:id', async ({ req, env, u, p: { id } }) => {
@@ -463,11 +488,10 @@ on('PATCH', '/api/posts/:id', async ({ req, env, u, p: { id } }) => {
   const p = await loadPost(env, u, id);
   if (p.user_id !== u.id) fail(403, '내 글만 고칠 수 있습니다.');
   const b = await body(req);
-  const c = await getCensor(env);
-  const t = c(str(b.title, 1, 80, '제목'));
-  const x = c(str(b.body, 1, 10000, '내용'));
-  await env.DB.prepare('UPDATE posts SET title = ?, body = ?, edited_at = ? WHERE id = ?').bind(t.text, x.text, now(), id).run();
-  return json({ id, hits: t.hits + x.hits });
+  const m = await moderate(env, { title: str(b.title, 1, 80, '제목'), body: str(b.body, 1, 10000, '내용') });
+  await env.DB.prepare('UPDATE posts SET title = ?, body = ?, edited_at = ? WHERE id = ?').bind(m.fields.title, m.fields.body, now(), id).run();
+  await aiReport(env, 'post', id, m);
+  return json({ id, hits: m.hits });
 });
 
 on('DELETE', '/api/posts/:id', async ({ env, u, p: { id } }) => {
@@ -504,15 +528,15 @@ on('POST', '/api/posts/:id/comments', async ({ req, env, u, p: { id } }) => {
     if (!pc) fail(400, '답글을 달 댓글이 없습니다.');
     parent = pc.parent_id || pc.id;
   }
-  const c = await getCensor(env);
-  const x = c(str(b.body, 1, 2000, '댓글'));
-  await env.DB.batch([
+  const m = await moderate(env, { body: str(b.body, 1, 2000, '댓글') });
+  const [r] = await env.DB.batch([
     env.DB.prepare('INSERT INTO comments (post_id, user_id, parent_id, body, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(id, u.id, parent, x.text, now()),
+      .bind(id, u.id, parent, m.fields.body, now()),
     env.DB.prepare('UPDATE posts SET comment_count = comment_count + 1 WHERE id = ?').bind(id),
     env.DB.prepare('UPDATE users SET last_cmt_at = ? WHERE id = ?').bind(now(), u.id),
   ]);
-  return json({ ok: true, hits: x.hits }, 201);
+  await aiReport(env, 'comment', r.meta.last_row_id, m);
+  return json({ ok: true, hits: m.hits }, 201);
 });
 
 on('DELETE', '/api/comments/:id', async ({ env, u, p: { id } }) => {
@@ -553,7 +577,7 @@ on('GET', '/api/admin/settings', async ({ env }) => {
   ]);
   return json({
     settings: { ...s, school_year_now: schoolYear(s) },
-    stats: { users: users.results, posts: posts.results[0].n, comments: comments.results[0].n },
+    stats: { users: users.results, posts: posts.results[0].n, comments: comments.results[0].n, ai: !!env.ANTHROPIC_API_KEY },
   });
 }, { admin: true });
 

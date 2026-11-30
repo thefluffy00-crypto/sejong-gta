@@ -392,12 +392,15 @@ async function viewPost(id) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.textContent = '';
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    btn.textContent = '검사 중';
     try {
       const r = await api(`/posts/${id}/comments`, { method: 'POST', body: { body: ta.value, parent_id: replyTo?.id } });
       if (r.hits) toast(`${r.hits}곳을 가리고 등록했습니다.`);
       await route();
       window.scrollTo(0, document.body.scrollHeight);
-    } catch (x) { err.textContent = x.message; }
+    } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = '등록'; }
   });
 
   const live = comments.filter((c) => !c.gone).length;
@@ -452,7 +455,9 @@ function viewWrite({ board, post }) {
           const r = await api('/preview', { method: 'POST', body: { title: title.value, body: body.value } });
           prev.hidden = false;
           prev.replaceChildren(
-            h('div', { class: 'sec-h' }, h('h3', {}, '미리보기'), h('span', { class: 'small muted' }, r.hits ? `${r.hits}곳 가림` : '가린 곳 없음')),
+            h('div', { class: 'sec-h' }, h('h3', {}, '미리보기'), h('span', { class: 'small muted' }, (r.hits ? `${r.hits}곳 가림` : '가린 곳 없음') + (r.ai ? ' · AI 검사함' : ''))),
+            r.verdict === 'block' ? h('p', { class: 'note', style: 'color:var(--danger);margin:12px 0 0' }, '이대로는 올릴 수 없습니다. ' + (r.reason || '')) : null,
+            r.verdict === 'review' ? h('p', { class: 'note', style: 'margin:12px 0 0' }, '올라가지만 운영진이 확인합니다. ' + (r.reason || '')) : null,
             h('div', { class: 'sec-b' },
               h('div', { style: 'font-weight:700;margin-bottom:8px' }, masked(r.title)),
               h('div', { style: 'white-space:pre-wrap;line-height:1.8' }, masked(r.body))));
@@ -465,14 +470,16 @@ function viewWrite({ board, post }) {
     e.preventDefault();
     err.textContent = '';
     const btn = form.querySelector('button[type=submit]');
+    const label = btn.textContent;
     btn.disabled = true;
+    btn.textContent = '검사 중…';
     try {
       const r = post
         ? await api('/posts/' + post.id, { method: 'PATCH', body: { title: title.value, body: body.value } })
         : await api('/posts', { method: 'POST', body: { board: sel.value, title: title.value, body: body.value } });
       if (r.hits) toast(`${r.hits}곳을 가리고 등록했습니다.`);
       go('#/p/' + r.id);
-    } catch (x) { err.textContent = x.message; btn.disabled = false; }
+    } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = label; }
   });
   mount(h('div', { class: 'board-head' }, h('h1', {}, post ? '글 수정' : '글쓰기')), form, prev);
   title.focus();
@@ -601,7 +608,8 @@ async function viewAdmin() {
       h('div', {}, h('b', { class: 'num' }, users), h('span', {}, '가입자')),
       ...[1, 2, 3, 0].map((g) => h('div', {}, h('b', { class: 'num' }, stats.users.find((r) => r.grade === g)?.n || 0), h('span', {}, g ? g + '학년' : '졸업'))),
       h('div', {}, h('b', { class: 'num' }, stats.posts), h('span', {}, '글')),
-      h('div', {}, h('b', { class: 'num' }, stats.comments), h('span', {}, '댓글'))),
+      h('div', {}, h('b', { class: 'num' }, stats.comments), h('span', {}, '댓글')),
+      h('div', {}, h('b', { style: stats.ai ? 'color:var(--accent)' : 'color:var(--muted)' }, stats.ai ? '켜짐' : '꺼짐'), h('span', {}, 'AI 검열'))),
     h('section', { class: 'sec' },
       h('div', { class: 'sec-h' }, h('h3', {}, '신고 ', h('span', { class: 'cc' }, reports.length || ''))),
       reports.length ? reports.map((r) => h('div', { class: 'report' },
