@@ -9,8 +9,7 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "serbi"
-# `npx wrangler d1 create serbi` 하고 나온 database_id로 바꿀 것
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "bc189467-2c56-416b-a825-59b50372efa4"
 migrations_dir = "migrations"
 
 [observability]
