@@ -1,0 +1,13 @@
+{
+  "name": "serbi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply serbi --local && wrangler dev",
+    "test": "node --test test/censor.test.mjs",
+    "deploy": "wrangler d1 migrations apply serbi --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.42.0"
+  }
+}

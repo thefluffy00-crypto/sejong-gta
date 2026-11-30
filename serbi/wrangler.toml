@@ -1,0 +1,23 @@
+name = "serbi"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "serbi"
+# `npx wrangler d1 create serbi` 하고 나온 database_id로 바꿀 것
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
+
+# serbi.kr 도메인을 Cloudflare에 연결한 뒤 주석을 풀면 됨
+# routes = [
+#   { pattern = "serbi.kr", custom_domain = true },
+#   { pattern = "www.serbi.kr", custom_domain = true },
+# ]
