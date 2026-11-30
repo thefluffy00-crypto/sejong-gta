@@ -95,3 +95,13 @@ test('흔한 이름은 90% 넘게 잡음', () => {
   const caught = names.filter((n) => !dt(n + ' 진짜').startsWith(n));
   assert.ok(caught.length / names.length >= 0.9, `${caught.length}/${names.length}`);
 });
+
+test('늘여 쓴 비속어, 문맥 보는 성기 비속어', () => {
+  assert.equal(dt('보오오오지섹스'), '*****');
+  assert.equal(dt('보지자지섹스말좆은'), '*****말*은');
+  assert.equal(dt('씨이이발 진짜'), '**** 진짜');
+  assert.equal(dt('보ㅗㅗ지'), '****');
+  for (const s of ['보지 마', '숙제 보지 말고 해', '자지 마 내일 시험', '자지러지게 웃었다', '유튜브 보지 않음', '보지는 않았어', '찾아보지 그래', '해보지도 않고']) {
+    assert.equal(dt(s), s, s);
+  }
+});

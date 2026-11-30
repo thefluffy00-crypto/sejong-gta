@@ -632,9 +632,10 @@ async function viewAdmin() {
         try {
           const r = await api('/admin/ai-test', { method: 'POST', body: { body: ta2.value } });
           out.replaceChildren(
-            h('div', {}, h('b', {}, '단어 검열: '), masked(r.pre)),
-            h('div', {}, h('b', {}, 'AI 검열 뒤: '), masked(r.out)),
-            h('div', { class: 'muted' }, r.used ? `판정 ${({ ok: '통과', review: '검토 필요', block: '차단' })[r.verdict]}${r.reason ? ' · ' + r.reason : ''} · ${r.model} · ${r.ms}ms` : `AI가 응답하지 않아 단어 검열만 적용됨 (${r.ms}ms)`));
+            h('div', { style: 'margin-bottom:8px' }, h('b', {}, '단어 검열만: '), masked(r.pre)),
+            ...r.results.map((x) => h('div', { style: 'border-top:1px solid var(--line);padding:8px 0' },
+              h('div', { class: 'muted' }, (x.model || '').replace('@cf/', ''), x.used ? ` · ${({ ok: '통과', review: '검토 필요', block: '차단' })[x.verdict]}${x.reason ? ' · ' + x.reason : ''} · ${x.ms}ms` : ` · 응답 없음 (${x.ms}ms)`),
+              h('div', {}, masked(x.out)))));
         } catch (x) { out.textContent = x.message; }
         btn.disabled = false; btn.textContent = '시험';
       } }, '시험');

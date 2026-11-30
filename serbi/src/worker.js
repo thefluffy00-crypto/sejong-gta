@@ -2,7 +2,7 @@
 // 정적 파일(public/)은 Workers Static Assets가 먼저 내보내고, /api/* 만 여기로 온다.
 
 import { makeCensor } from './censor.js';
-import { aiModerate, aiProvider } from './ai-moderate.js';
+import { aiModerate, aiProvider, WAI_CANDIDATES } from './ai-moderate.js';
 // 화면 파일은 Worker 안에 텍스트로 묶어서 내보낸다 (wrangler.toml의 [[rules]] Text).
 // 별도 정적 파일 업로드 단계가 없어서 배포가 한 번의 API 호출로 끝난다.
 import INDEX_HTML from '../public/index.html';
@@ -656,10 +656,16 @@ on('POST', '/api/admin/ai-test', async ({ req, env }) => {
   const b = await body(req);
   const c = await getCensor(env);
   const pre = { body: c(String(b.body ?? '').slice(0, 2000)).text };
-  const models = Array.isArray(b.models) ? b.models.map(String).filter((m) => m.startsWith('@cf/')).slice(0, 3) : undefined;
-  const t0 = Date.now();
-  const r = await aiModerate(env, pre, { models });
-  return json({ pre: pre.body, out: r.fields.body, verdict: r.verdict, reason: r.reason, used: r.used, model: r.model, ms: Date.now() - t0 });
+  // Claude 키가 있으면 Claude 하나, 없으면 무료 후보들을 나란히
+  const runs = aiProvider(env) === 'workers-ai' ? WAI_CANDIDATES.map((m) => [m]) : [undefined];
+  const results = await Promise.all(runs.map(async (models) => {
+    const t0 = Date.now();
+    const r = await aiModerate(env, pre, { models });
+    // 관리자 시험 문장만 로그에 남긴다 (실제 글은 남기지 않음)
+    console.log('ai-test', JSON.stringify({ model: models?.[0] || r.model, used: r.used, verdict: r.verdict, masks: r.masks }));
+    return { model: models?.[0] || r.model, out: r.fields.body, verdict: r.verdict, reason: r.reason, used: r.used, ms: Date.now() - t0 };
+  }));
+  return json({ pre: pre.body, results });
 }, { admin: true });
 
 // 이름 목록을 바꾼 뒤 예전 글에도 다시 적용. 원문이 없으니 이미 가린 글에 한 번 더 도는 셈이라 안전함.

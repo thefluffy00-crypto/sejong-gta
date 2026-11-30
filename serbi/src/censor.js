@@ -61,6 +61,34 @@ const HONORIFIC = '선생님|선생|쌤|샘|교감선생님|교장선생님|교�
 
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const isHangul = (c) => c >= '가' && c <= '힣';
+// 늘여 쓰기 풀기: 보오오오지 → 보지, 섹스스스 → 섹스, 보ㅗㅗ지 → 보지.
+// 금지어는 이 정규화된 글에서 찾고, map으로 원문 위치를 되찾아 원문을 가린다.
+const jung = (c) => Math.floor(((c.charCodeAt(0) - 0xac00) % 588) / 28);
+const jong = (c) => (c.charCodeAt(0) - 0xac00) % 28;
+const choIdx = (c) => Math.floor((c.charCodeAt(0) - 0xac00) / 588);
+export function stretchNormalize(s) {
+  let n = '';
+  const map = [];
+  let p = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (p && isHangul(p)) {
+      if (c === p) continue; // 스스스
+      if (isHangul(c) && choIdx(c) === 11 && jong(c) === 0 && jung(c) === jung(p)) continue; // 보오, 지이
+      if (c >= 'ㅏ' && c <= 'ㅣ') continue; // 보ㅗㅗ지
+    }
+    n += c;
+    map.push(i);
+    p = c;
+  }
+  return { n, map };
+}
+
+// 성기 비속어. "보지 마", "보지 않고", "자지러지게" 같은 보통 말은 뒤에 오는 말로 걸러낸다.
+const SEX_RE = /보지|자지|보짓|자짓/g;
+const SEX_OK_NEXT = /^\s?(?:마|말|않|못|도|는|만|요|라|게|고|며|면|러|든|나|기|겠|던|니|냐|잖|진|지|ㅁ|만큼)/;
+const SEX_OK_PREV_TOKEN = /(?:보지|자지|섹스|좆|씹)$/;
+
 export function chosung(s) {
   let o = '';
   for (const c of s) o += isHangul(c) ? CHO[Math.floor((c.charCodeAt(0) - 0xac00) / 588)] : c;
@@ -180,8 +208,37 @@ export function makeCensor({ names = [], banned = [] } = {}) {
       return n === w ? pre + sp + maskName(w) : all;
     });
 
-    // 5) 금지어
-    for (const re of bannedRules) rep(re, (m) => '*'.repeat(Math.min(5, [...m].length)));
+    // 5) 금지어 (늘여 쓴 것까지) + 문맥 보는 성기 비속어
+    {
+      const { n, map } = stretchNormalize(s);
+      const spans = [];
+      const add = (ms, me) => spans.push([map[ms], me < map.length ? map[me] : s.length]);
+      for (const re of bannedRules) {
+        re.lastIndex = 0;
+        for (const m of n.matchAll(re)) if (m[0].length) add(m.index, m.index + m[0].length);
+      }
+      for (const m of n.matchAll(SEX_RE)) {
+        const i = m.index;
+        const before = n.slice(0, i);
+        const prevOk = !before || !/[가-힣]$/.test(before) || SEX_OK_PREV_TOKEN.test(before);
+        const nextOk = !SEX_OK_NEXT.test(n.slice(i + m[0].length));
+        if (prevOk && nextOk) add(i, i + m[0].length);
+      }
+      if (spans.length) {
+        spans.sort((a, b) => a[0] - b[0]);
+        const merged = [];
+        for (const sp of spans) {
+          const last = merged[merged.length - 1];
+          if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]);
+          else merged.push([...sp]);
+        }
+        for (let k = merged.length - 1; k >= 0; k--) {
+          const [a, b] = merged[k];
+          s = s.slice(0, a) + '*'.repeat(Math.min(5, b - a)) + s.slice(b);
+          hits++;
+        }
+      }
+    }
 
     return { text: s, hits };
   };

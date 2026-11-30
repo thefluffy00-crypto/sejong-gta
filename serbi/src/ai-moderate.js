@@ -14,6 +14,8 @@ import { maskName } from './censor.js';
 const MODEL = 'claude-haiku-5-5';
 // Workers AI 모델. 첫 번째가 실패(형식 오류 등)하면 다음 것으로 한 번 더 시도.
 export const WAI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+// 관리 화면 "AI 검열 시험"에서 나란히 비교하는 후보
+export const WAI_CANDIDATES = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8'];
 
 const KINDS = ['name', 'contact', 'address', 'id', 'profanity', 'sexual'];
 const Result = z.object({
@@ -148,5 +150,5 @@ export async function aiModerate(env, fields, opts = {}) {
   const got = provider === 'claude' ? await viaClaude(env, fields) : await viaWorkersAI(env, fields, opts.models || WAI_MODELS);
   if (!got) return none;
   const { fields: masked, hits } = applyMasks(fields, got.r.masks);
-  return { fields: masked, hits, verdict: got.r.verdict, reason: String(got.r.reason || '').slice(0, 120), used: true, model: got.model };
+  return { fields: masked, hits, verdict: got.r.verdict, reason: String(got.r.reason || '').slice(0, 120), used: true, model: got.model, masks: got.r.masks };
 }
