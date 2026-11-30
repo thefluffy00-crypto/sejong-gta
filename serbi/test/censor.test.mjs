@@ -55,3 +55,43 @@ test('검열 횟수', () => {
   assert.equal(c('김수호 010-1111-2222').hits, 2);
   assert.equal(c('아무 일 없음').hits, 0);
 });
+
+// ---- 2026-11-30 실제 사이트에서 안 걸렸던 것들 ----
+const d = makeCensor(); // 관리자 설정 없이 기본값만
+const dt = (s) => d(s).text;
+
+test('사용자가 올린 문장이 다 가려짐', () => {
+  assert.equal(
+    dt('김수호 전화번호 010479273927 차번호는 82어 1984 인스타 아이디 suho1._1'),
+    '김@호 전화번호 010-****-**** 차번호는 ** * **** 인스타 아이디 ***',
+  );
+});
+
+test('이름만 써도 가림', () => {
+  assert.equal(dt('김수호가 그랬음'), '김@호가 그랬음');
+  assert.equal(dt('박지민이랑 놀았음'), '박@민이랑 놀았음');
+  assert.equal(dt('남궁민수가 그랬음'), '남궁@수가 그랬음');
+});
+
+test('@ 없는 SNS 아이디', () => {
+  assert.equal(dt('카톡 아이디: abc123 추가해'), '카톡 아이디: *** 추가해');
+  assert.equal(dt('insta sejong.kim'), 'insta ***');
+});
+
+test('기본 금지어', () => {
+  assert.equal(dt('섹스섹스'), '****');
+  assert.equal(dt('ㅅㅂ 망함'), '** 망함');
+});
+
+test('평범한 문장은 안 건드림 (test/false-positive.txt)', async () => {
+  const fs = await import('node:fs');
+  const lines = fs.readFileSync(new URL('./false-positive.txt', import.meta.url), 'utf8').split('\n').filter(Boolean);
+  const bad = lines.filter((l) => dt(l) !== l).map((l) => `${l} => ${dt(l)}`);
+  assert.deepEqual(bad, []);
+});
+
+test('흔한 이름은 90% 넘게 잡음', () => {
+  const names = '김민준 이서연 박지우 최수아 정하은 강도윤 조예린 윤시우 장서윤 임지호 한유진 오현우 서지민 신은지 권민서 황준서 안지환 송하준 류지원 전수빈 홍길동 고은비 문채원 양승훈 손예진 배수지 허준호 심은경 노희정 곽도원 김태희 이민호 박서준 최우식 정해인 조승우 장원영 김지수 이영희 박철수'.split(' ');
+  const caught = names.filter((n) => !dt(n + ' 진짜').startsWith(n));
+  assert.ok(caught.length / names.length >= 0.9, `${caught.length}/${names.length}`);
+});
