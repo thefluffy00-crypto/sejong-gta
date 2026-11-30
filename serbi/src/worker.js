@@ -6,9 +6,9 @@ import { makeCensor } from './censor.js';
 const BOARDS = [
   { id: 'notice', name: '공지', desc: '운영진 공지', adminWrite: true },
   { id: 'free', name: '자유', desc: '아무 얘기나' },
-  { id: 'g1', name: '1학년', desc: '1학년만 보고 쓸 수 있어요', grade: 1 },
-  { id: 'g2', name: '2학년', desc: '2학년만 보고 쓸 수 있어요', grade: 2 },
-  { id: 'g3', name: '3학년', desc: '3학년만 보고 쓸 수 있어요', grade: 3 },
+  { id: 'g1', name: '1학년', desc: '1학년만 보고 쓸 수 있습니다', grade: 1 },
+  { id: 'g2', name: '2학년', desc: '2학년만 보고 쓸 수 있습니다', grade: 2 },
+  { id: 'g3', name: '3학년', desc: '3학년만 보고 쓸 수 있습니다', grade: 3 },
   { id: 'susi', name: '수시', desc: '학종·교과·논술·면접' },
   { id: 'jungsi', name: '정시', desc: '수능·모의고사·원서' },
   { id: 'naesin', name: '내신·수행', desc: '시험 범위·수행평가·세특' },
@@ -168,14 +168,14 @@ function boardsFor(u) {
 // ---------- 입력 ----------
 async function body(req) {
   const len = Number(req.headers.get('content-length') || 0);
-  if (len > 64 * 1024) fail(413, '내용이 너무 길어요.');
+  if (len > 64 * 1024) fail(413, '내용이 너무 깁니다.');
   if (!(req.headers.get('content-type') || '').includes('application/json')) fail(415, 'JSON으로 보내 주세요.');
-  try { return await req.json(); } catch { fail(400, '요청 형식이 잘못됐어요.'); }
+  try { return await req.json(); } catch { fail(400, '요청 형식이 잘못됐습니다.'); }
 }
 function str(v, min, max, label) {
   const s = String(v ?? '').replace(/\r\n?/g, '\n').trim();
   if ([...s].length < min) fail(400, `${label}을(를) 입력해 주세요.`);
-  if ([...s].length > max) fail(400, `${label}은(는) ${max}자까지예요.`);
+  if ([...s].length > max) fail(400, `${label}은(는) ${max}자까지입니다.`);
   return s;
 }
 function intParam(v, d, lo, hi) {
@@ -186,14 +186,14 @@ function intParam(v, d, lo, hi) {
 function requireWriter(u) {
   if (u.banned_until > now()) {
     const d = new Date((u.banned_until + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ');
-    fail(403, `이용 정지 중이에요 (${d}까지).`);
+    fail(403, `이용 정지 중입니다 (${d}까지).`);
   }
 }
 
 function listRow(r, u) {
   const hide = r.hidden && !isAdmin(u);
   return {
-    id: r.id, board: r.board, title: hide ? '신고가 쌓여 가려진 글이에요' : r.title,
+    id: r.id, board: r.board, title: hide ? '신고가 쌓여 가려진 글입니다' : r.title,
     created_at: r.created_at, likes: r.like_count, comments: r.comment_count, views: r.view_count,
     hidden: !!r.hidden, hot: r.like_count >= HOT_LIKES,
   };
@@ -212,16 +212,16 @@ on('GET', '/api/health', async () => json({ ok: true }), { anon: true });
 on('POST', '/api/signup', async ({ req, env }) => {
   const b = await body(req);
   const hakbun = String(b.hakbun ?? '').trim();
-  if (!HAKBUN_RE.test(hakbun)) fail(400, '학번은 학년(1)·반(2)·번호(2) 다섯 자리예요. 예: 10315');
+  if (!HAKBUN_RE.test(hakbun)) fail(400, '학번은 학년(1)·반(2)·번호(2) 다섯 자리입니다. 예: 10315');
   if (!b.agree) fail(400, '이용 규칙에 동의해 주세요.');
   const s = await getSettings(env, true);
-  if (s.signup_code && !safeEq(String(b.code ?? '').trim(), s.signup_code)) fail(403, '가입 코드가 맞지 않아요. 반 단톡방이나 공지에서 확인해 주세요.');
-  if (s.roster.length && !s.roster.map(String).includes(hakbun)) fail(403, '올해 명단에 없는 학번이에요. 관리자에게 문의해 주세요.');
+  if (s.signup_code && !safeEq(String(b.code ?? '').trim(), s.signup_code)) fail(403, '가입 코드가 맞지 않습니다. 반 단톡방이나 공지에서 확인해 주세요.');
+  if (s.roster.length && !s.roster.map(String).includes(hakbun)) fail(403, '올해 명단에 없는 학번입니다. 관리자에게 문의해 주세요.');
 
   const year = schoolYear(s);
   const dup = await env.DB.prepare('SELECT 1 FROM users WHERE (join_year = ? AND hakbun = ?) OR login_id = ?')
     .bind(year, hakbun, hakbun).first();
-  if (dup) fail(409, '이미 가입된 학번이에요. 본인이 가입한 적이 없다면 관리자에게 알려 주세요.');
+  if (dup) fail(409, '이미 가입된 학번입니다. 본인이 가입한 적이 없다면 관리자에게 알려 주세요.');
 
   const pw = await hashPw(hakbun, env);
   const r = await env.DB.prepare(
@@ -237,13 +237,13 @@ on('POST', '/api/login', async ({ req, env }) => {
   const id = String(b.id ?? '').trim();
   const pw = String(b.pw ?? '');
   const u = id && (await env.DB.prepare('SELECT * FROM users WHERE login_id = ?').bind(id).first());
-  if (!u) { await checkPw(pw, `pbkdf2$${PBKDF_ITER}$AAAAAAAAAAAAAAAAAAAAAA==$x`, env); fail(401, '아이디 또는 비밀번호가 틀렸어요.'); }
-  if (u.lock_until > now()) fail(429, '로그인을 여러 번 실패해서 10분 동안 잠겼어요.');
+  if (!u) { await checkPw(pw, `pbkdf2$${PBKDF_ITER}$AAAAAAAAAAAAAAAAAAAAAA==$x`, env); fail(401, '아이디 또는 비밀번호가 틀렸습니다.'); }
+  if (u.lock_until > now()) fail(429, '로그인을 여러 번 실패해서 10분 동안 잠겼습니다.');
   if (!(await checkPw(pw, u.pw, env))) {
     const n = u.fail_count + 1;
     await env.DB.prepare('UPDATE users SET fail_count = ?, lock_until = ? WHERE id = ?')
       .bind(n >= 8 ? 0 : n, n >= 8 ? now() + 600 : 0, u.id).run();
-    fail(401, '아이디 또는 비밀번호가 틀렸어요.');
+    fail(401, '아이디 또는 비밀번호가 틀렸습니다.');
   }
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET fail_count = 0, lock_until = 0 WHERE id = ?').bind(u.id),
@@ -258,14 +258,18 @@ on('POST', '/api/logout', async ({ req, env }) => {
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
 }, { anon: true });
 
-on('GET', '/api/me', async ({ u }) => json({ me: u ? meOf(u) : null, boards: u ? boardsFor(u) : [] }), { anon: true });
+on('GET', '/api/me', async ({ u, env }) => {
+  if (!u) return json({ me: null, boards: [] });
+  const s = await getSettings(env);
+  return json({ me: meOf(u), boards: boardsFor(u), dday: { date: s.dday_date, label: s.dday_label } });
+}, { anon: true });
 
 on('POST', '/api/account/password', async ({ req, env, u }) => {
   const b = await body(req);
-  if (!(await checkPw(String(b.current ?? ''), u.pw, env))) fail(400, '지금 비밀번호가 틀렸어요.');
+  if (!(await checkPw(String(b.current ?? ''), u.pw, env))) fail(400, '지금 비밀번호가 틀렸습니다.');
   const next = String(b.next ?? '');
   if (next.length < 8 || next.length > 64) fail(400, '새 비밀번호는 8~64자로 해 주세요.');
-  if (/^\d+$/.test(next)) fail(400, '숫자로만 된 비밀번호는 쓸 수 없어요 (학번·생일은 남이 맞히기 쉬워요).');
+  if (/^\d+$/.test(next)) fail(400, '숫자로만 된 비밀번호는 쓸 수 없습니다 (학번·생일은 남이 맞히기 쉬워요).');
   if (next === u.hakbun || next.toLowerCase() === u.login_id.toLowerCase()) fail(400, '학번이나 아이디와 다른 비밀번호를 써 주세요.');
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET pw = ?, must_change = 0 WHERE id = ?').bind(await hashPw(next, env), u.id),
@@ -277,19 +281,19 @@ on('POST', '/api/account/password', async ({ req, env, u }) => {
 
 on('POST', '/api/account/id', async ({ req, env, u }) => {
   const b = await body(req);
-  if (!(await checkPw(String(b.pw ?? ''), u.pw, env))) fail(400, '비밀번호가 틀렸어요.');
+  if (!(await checkPw(String(b.pw ?? ''), u.pw, env))) fail(400, '비밀번호가 틀렸습니다.');
   const nid = String(b.id ?? '').trim();
-  if (!/^[A-Za-z0-9_]{4,20}$/.test(nid)) fail(400, '아이디는 영문·숫자·밑줄(_) 4~20자예요.');
-  if (/^[\d_]+$/.test(nid)) fail(400, '숫자로만 된 아이디는 다른 학생의 학번과 겹칠 수 있어서 쓸 수 없어요.');
+  if (!/^[A-Za-z0-9_]{4,20}$/.test(nid)) fail(400, '아이디는 영문·숫자·밑줄(_) 4~20자입니다.');
+  if (/^[\d_]+$/.test(nid)) fail(400, '숫자로만 된 아이디는 다른 학생의 학번과 겹칠 수 있어서 쓸 수 없습니다.');
   const dup = await env.DB.prepare('SELECT 1 FROM users WHERE login_id = ? AND id != ?').bind(nid, u.id).first();
-  if (dup) fail(409, '이미 쓰는 아이디예요.');
+  if (dup) fail(409, '이미 쓰는 아이디입니다.');
   await env.DB.prepare('UPDATE users SET login_id = ? WHERE id = ?').bind(nid, u.id).run();
   return json({ me: meOf({ ...u, login_id: nid }) });
 });
 
 on('POST', '/api/account/delete', async ({ req, env, u }) => {
   const b = await body(req);
-  if (!(await checkPw(String(b.pw ?? ''), u.pw, env))) fail(400, '비밀번호가 틀렸어요.');
+  if (!(await checkPw(String(b.pw ?? ''), u.pw, env))) fail(400, '비밀번호가 틀렸습니다.');
   // 글은 익명이라 남겨 두고, 계정은 다시 못 쓰게 비밀번호와 아이디를 지운다
   await env.DB.batch([
     env.DB.prepare(`UPDATE users SET login_id = 'deleted_' || id, hakbun = 'd' || id, pw = 'x', role = 'user' WHERE id = ?`).bind(u.id),
@@ -334,8 +338,8 @@ on('GET', '/api/posts', async ({ env, u, url }) => {
     args = bs;
     if (board === 'hot') { where += ' AND like_count >= ? AND hidden = 0'; args.push(HOT_LIKES); }
   } else {
-    if (!BOARD[board]) fail(404, '없는 게시판이에요.');
-    if (!canRead(u, BOARD[board])) fail(403, `${BOARD[board].name} 게시판은 ${BOARD[board].grade}학년만 볼 수 있어요.`);
+    if (!BOARD[board]) fail(404, '없는 게시판입니다.');
+    if (!canRead(u, BOARD[board])) fail(403, `${BOARD[board].name} 게시판은 ${BOARD[board].grade}학년만 볼 수 있습니다.`);
     where = 'board = ?';
     args = [board];
   }
@@ -355,8 +359,8 @@ on('GET', '/api/posts', async ({ env, u, url }) => {
 
 async function loadPost(env, u, id) {
   const p = await env.DB.prepare('SELECT * FROM posts WHERE id = ? AND deleted = 0').bind(id).first();
-  if (!p) fail(404, '삭제됐거나 없는 글이에요.');
-  if (!canRead(u, BOARD[p.board])) fail(403, '이 학년 게시판 글은 볼 수 없어요.');
+  if (!p) fail(404, '삭제됐거나 없는 글입니다.');
+  if (!canRead(u, BOARD[p.board])) fail(403, '이 학년 게시판 글은 볼 수 없습니다.');
   return p;
 }
 
@@ -379,15 +383,15 @@ on('GET', '/api/posts/:id', async ({ env, u, p: { id } }) => {
     const gone = c.deleted || (c.hidden && !isAdmin(u));
     return {
       id: c.id, parent_id: c.parent_id, created_at: c.created_at, label,
-      body: c.deleted ? '삭제된 댓글이에요.' : c.hidden && !isAdmin(u) ? '신고가 쌓여 가려진 댓글이에요.' : c.body,
+      body: c.deleted ? '삭제된 댓글입니다.' : c.hidden && !isAdmin(u) ? '신고가 쌓여 가려진 댓글입니다.' : c.body,
       gone: !!gone, hidden: !!c.hidden, mine: c.user_id === u.id,
     };
   });
   const hide = p.hidden && !isAdmin(u);
   return json({
     post: {
-      id: p.id, board: p.board, title: hide ? '신고가 쌓여 가려진 글이에요' : p.title,
-      body: hide ? '신고가 여러 번 들어와서 운영진이 확인할 때까지 가려 뒀어요.' : p.body,
+      id: p.id, board: p.board, title: hide ? '신고가 쌓여 가려진 글입니다' : p.title,
+      body: hide ? '신고가 여러 번 들어와서 운영진이 확인할 때까지 가려 두었습니다.' : p.body,
       created_at: p.created_at, edited_at: p.edited_at, likes: p.like_count, views: p.view_count + 1,
       liked: !!lk.results.length, mine: p.user_id === u.id, hidden: !!p.hidden, hot: p.like_count >= HOT_LIKES,
     },
@@ -399,8 +403,8 @@ on('POST', '/api/posts', async ({ req, env, u }) => {
   requireWriter(u);
   const b = await body(req);
   const board = BOARD[b.board];
-  if (!canWrite(u, board)) fail(403, '이 게시판에는 글을 쓸 수 없어요.');
-  if (now() - u.last_post_at < POST_GAP) fail(429, `글은 ${POST_GAP}초에 한 번만 쓸 수 있어요.`);
+  if (!canWrite(u, board)) fail(403, '이 게시판에는 글을 쓸 수 없습니다.');
+  if (now() - u.last_post_at < POST_GAP) fail(429, `글은 ${POST_GAP}초에 한 번만 쓸 수 있습니다.`);
   const c = await getCensor(env);
   const t = c(str(b.title, 1, 80, '제목'));
   const x = c(str(b.body, 1, 10000, '내용'));
@@ -415,7 +419,7 @@ on('POST', '/api/posts', async ({ req, env, u }) => {
 on('PATCH', '/api/posts/:id', async ({ req, env, u, p: { id } }) => {
   requireWriter(u);
   const p = await loadPost(env, u, id);
-  if (p.user_id !== u.id) fail(403, '내 글만 고칠 수 있어요.');
+  if (p.user_id !== u.id) fail(403, '내 글만 고칠 수 있습니다.');
   const b = await body(req);
   const c = await getCensor(env);
   const t = c(str(b.title, 1, 80, '제목'));
@@ -426,14 +430,14 @@ on('PATCH', '/api/posts/:id', async ({ req, env, u, p: { id } }) => {
 
 on('DELETE', '/api/posts/:id', async ({ env, u, p: { id } }) => {
   const p = await loadPost(env, u, id);
-  if (p.user_id !== u.id && !isAdmin(u)) fail(403, '내 글만 지울 수 있어요.');
+  if (p.user_id !== u.id && !isAdmin(u)) fail(403, '내 글만 지울 수 있습니다.');
   await env.DB.prepare('UPDATE posts SET deleted = 1 WHERE id = ?').bind(id).run();
   return json({ ok: true });
 });
 
 on('POST', '/api/posts/:id/like', async ({ env, u, p: { id } }) => {
   const p = await loadPost(env, u, id);
-  if (p.user_id === u.id) fail(400, '내 글은 추천할 수 없어요.');
+  if (p.user_id === u.id) fail(400, '내 글은 추천할 수 없습니다.');
   const r = await env.DB.prepare('INSERT OR IGNORE INTO likes (post_id, user_id) VALUES (?, ?)').bind(id, u.id).run();
   let liked = true;
   if (!r.meta.changes) {
@@ -449,13 +453,13 @@ on('POST', '/api/posts/:id/comments', async ({ req, env, u, p: { id } }) => {
   requireWriter(u);
   const p = await loadPost(env, u, id);
   const board = BOARD[p.board];
-  if (!canRead(u, board)) fail(403, '댓글을 달 수 없어요.');
-  if (now() - u.last_cmt_at < CMT_GAP) fail(429, '댓글을 너무 빨리 달고 있어요. 잠깐만요.');
+  if (!canRead(u, board)) fail(403, '댓글을 달 수 없습니다.');
+  if (now() - u.last_cmt_at < CMT_GAP) fail(429, '댓글은 5초에 한 번만 달 수 있습니다.');
   const b = await body(req);
   let parent = null;
   if (b.parent_id) {
     const pc = await env.DB.prepare('SELECT id, parent_id FROM comments WHERE id = ? AND post_id = ?').bind(b.parent_id, id).first();
-    if (!pc) fail(400, '답글을 달 댓글이 없어요.');
+    if (!pc) fail(400, '답글을 달 댓글이 없습니다.');
     parent = pc.parent_id || pc.id;
   }
   const c = await getCensor(env);
@@ -471,8 +475,8 @@ on('POST', '/api/posts/:id/comments', async ({ req, env, u, p: { id } }) => {
 
 on('DELETE', '/api/comments/:id', async ({ env, u, p: { id } }) => {
   const c = await env.DB.prepare('SELECT * FROM comments WHERE id = ? AND deleted = 0').bind(id).first();
-  if (!c) fail(404, '없는 댓글이에요.');
-  if (c.user_id !== u.id && !isAdmin(u)) fail(403, '내 댓글만 지울 수 있어요.');
+  if (!c) fail(404, '없는 댓글입니다.');
+  if (c.user_id !== u.id && !isAdmin(u)) fail(403, '내 댓글만 지울 수 있습니다.');
   await env.DB.batch([
     env.DB.prepare('UPDATE comments SET deleted = 1 WHERE id = ?').bind(id),
     env.DB.prepare('UPDATE posts SET comment_count = MAX(0, comment_count - 1) WHERE id = ?').bind(c.post_id),
@@ -487,11 +491,11 @@ on('POST', '/api/report', async ({ req, env, u }) => {
   const reason = str(b.reason, 1, 200, '신고 사유');
   const table = type === 'post' ? 'posts' : 'comments';
   const t = await env.DB.prepare(`SELECT id, user_id FROM ${table} WHERE id = ? AND deleted = 0`).bind(id).first();
-  if (!t) fail(404, '신고할 대상이 없어요.');
-  if (t.user_id === u.id) fail(400, '내 글은 신고할 수 없어요.');
+  if (!t) fail(404, '신고할 대상이 없습니다.');
+  if (t.user_id === u.id) fail(400, '내 글은 신고할 수 없습니다.');
   const r = await env.DB.prepare('INSERT OR IGNORE INTO reports (target_type, target_id, user_id, reason, created_at) VALUES (?, ?, ?, ?, ?)')
     .bind(type, id, u.id, reason, now()).run();
-  if (!r.meta.changes) fail(409, '이미 신고했어요.');
+  if (!r.meta.changes) fail(409, '이미 신고했습니다.');
   await env.DB.prepare(`UPDATE ${table} SET report_count = report_count + 1, hidden = CASE WHEN report_count + 1 >= ? THEN 1 ELSE hidden END WHERE id = ?`)
     .bind(HIDE_REPORTS, id).run();
   return json({ ok: true });
@@ -520,7 +524,7 @@ on('PUT', '/api/admin/settings', async ({ req, env }) => {
   if ('roster' in b) {
     const r = list(b.roster, 5000);
     const bad = r.filter((x) => !HAKBUN_RE.test(x));
-    if (bad.length) fail(400, `학번 형식이 아닌 줄이 있어요: ${bad.slice(0, 5).join(', ')}`);
+    if (bad.length) fail(400, `학번 형식이 아닌 줄이 있습니다: ${bad.slice(0, 5).join(', ')}`);
     upd.roster = JSON.stringify(r);
   }
   if ('signup_code' in b) upd.signup_code = String(b.signup_code ?? '').trim().slice(0, 40);
@@ -530,7 +534,7 @@ on('PUT', '/api/admin/settings', async ({ req, env }) => {
   }
   if ('dday_label' in b) upd.dday_label = str(b.dday_label, 1, 30, '디데이 이름');
   if ('school_year' in b) {
-    if (b.school_year && !/^\d{4}$/.test(b.school_year)) fail(400, '학년도는 네 자리 숫자예요.');
+    if (b.school_year && !/^\d{4}$/.test(b.school_year)) fail(400, '학년도는 네 자리 숫자입니다.');
     upd.school_year = String(b.school_year || '');
   }
   const stmts = Object.entries(upd).map(([k, v]) =>
@@ -559,7 +563,7 @@ on('POST', '/api/admin/action', async ({ req, env }) => {
   const table = type === 'post' ? 'posts' : 'comments';
   const id = intParam(b.id, 0, 0, 1e12);
   const t = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id).first();
-  if (!t) fail(404, '대상이 없어요.');
+  if (!t) fail(404, '대상이 없습니다.');
   const st = [];
   switch (b.action) {
     case 'hide': st.push(env.DB.prepare(`UPDATE ${table} SET hidden = 1 WHERE id = ?`).bind(id)); break;
@@ -574,7 +578,7 @@ on('POST', '/api/admin/action', async ({ req, env }) => {
       break;
     }
     case 'dismiss': break;
-    default: fail(400, '모르는 조치예요.');
+    default: fail(400, '모르는 조치입니다.');
   }
   st.push(env.DB.prepare('UPDATE reports SET resolved = 1 WHERE target_type = ? AND target_id = ?').bind(type, id));
   await env.DB.batch(st);
@@ -619,7 +623,7 @@ on('POST', '/api/admin/promote', async ({ req, env }) => {
 on('POST', '/api/admin/reset-password', async ({ req, env }) => {
   const b = await body(req);
   const u = await env.DB.prepare('SELECT * FROM users WHERE login_id = ?').bind(String(b.id ?? '').trim()).first();
-  if (!u || u.pw === 'x') fail(404, '그런 아이디가 없어요.');
+  if (!u || u.pw === 'x') fail(404, '그런 아이디가 없습니다.');
   const temp = randToken(4);
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET pw = ?, must_change = 1, fail_count = 0, lock_until = 0 WHERE id = ?').bind(await hashPw(temp, env), u.id),
@@ -636,7 +640,7 @@ export default {
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         const origin = req.headers.get('origin');
-        if (origin && origin !== url.origin) fail(403, '다른 사이트에서 온 요청은 받지 않아요.');
+        if (origin && origin !== url.origin) fail(403, '다른 사이트에서 온 요청은 받지 않습니다.');
       }
       for (const r of routes) {
         if (r.method !== req.method) continue;
@@ -644,16 +648,16 @@ export default {
         if (!m) continue;
         const p = Object.fromEntries(r.keys.map((k, i) => [k, Number(m[i + 1])]));
         const u = await currentUser(req, env);
-        if (!r.anon && !u) fail(401, '로그인이 필요해요.');
-        if (u && u.must_change && !r.anon && !r.allowMustChange) fail(403, '먼저 비밀번호를 바꿔 주세요.', { must_change: true });
-        if (r.admin && !isAdmin(u)) fail(403, '관리자만 할 수 있어요.');
+        if (!r.anon && !u) fail(401, '로그인이 필요합니다.');
+        if (u && u.must_change && !r.anon && !r.allowMustChange) fail(403, '비밀번호를 먼저 바꿔 주세요.', { must_change: true });
+        if (r.admin && !isAdmin(u)) fail(403, '관리자만 할 수 있습니다.');
         return await r.fn({ req, env, url, u, p });
       }
-      fail(404, '없는 주소예요.');
+      fail(404, '없는 주소입니다.');
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...(e.extra || {}) }, e.status);
       console.error(e);
-      return json({ error: '서버에서 문제가 생겼어요. 잠시 뒤 다시 해 주세요.' }, 500);
+      return json({ error: '서버 오류입니다. 잠시 뒤 다시 시도해 주세요.' }, 500);
     }
   },
 };
