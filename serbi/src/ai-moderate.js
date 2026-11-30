@@ -13,9 +13,10 @@ import { maskName } from './censor.js';
 
 const MODEL = 'claude-haiku-5-5';
 // Workers AI 모델. 첫 번째가 실패(형식 오류 등)하면 다음 것으로 한 번 더 시도.
-export const WAI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+// Gemma 4가 기본(한국어가 낫고 Llama보다 4배 이상 싸서 무료 한도로 하루 약 750건). 응답이 없으면 Llama로 한 번 더.
+export const WAI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 // 관리 화면 "AI 검열 시험"에서 나란히 비교하는 후보
-export const WAI_CANDIDATES = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8'];
+export const WAI_CANDIDATES = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 
 const KINDS = ['name', 'contact', 'address', 'id', 'profanity', 'sexual'];
 const Result = z.object({
@@ -74,9 +75,14 @@ function getClient(env) {
 }
 
 // Workers AI 응답(JSON 문자열이나 객체)을 Result로 검증
+// 모델마다 응답 모양이 다름: Llama는 { response }, Gemma 4는 OpenAI식 { choices: [{ message: { content } }] }
+function waiText(raw) {
+  return raw?.response ?? raw?.choices?.[0]?.message?.content ?? raw?.output_text ?? raw;
+}
 function parseWai(raw) {
-  let v = raw?.response ?? raw;
+  let v = waiText(raw);
   if (typeof v === 'string') {
+    v = v.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/g, '');
     const m = v.match(/\{[\s\S]*\}/);
     if (!m) return null;
     try { v = JSON.parse(m[0]); } catch { return null; }
@@ -88,7 +94,7 @@ const WAI_SCHEMA = z.toJSONSchema(Result);
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
-async function viaWorkersAI(env, fields, models) {
+async function viaWorkersAI(env, fields, models, debug) {
   for (const model of models) {
     try {
       const raw = await withTimeout(env.AI.run(model, {
@@ -99,10 +105,12 @@ async function viaWorkersAI(env, fields, models) {
         response_format: { type: 'json_schema', json_schema: WAI_SCHEMA },
         max_tokens: 800,
         temperature: 0,
-      }), 12_000);
+      }), 10_000);
       const r = parseWai(raw);
       if (r) return { r, model };
-      console.error('ai-moderate: bad output from', model, JSON.stringify(raw).slice(0, 200));
+      // 실제 글의 내용은 로그에 남기지 않는다. 관리자 시험(debug)일 때만 모델 출력을 남김.
+      const txt = waiText(raw);
+      console.error('ai-moderate: bad output from', model, debug ? String(typeof txt === 'string' ? txt : JSON.stringify(txt)).slice(0, 1500) : `(${typeof txt}, ${String(txt).length}자)`);
     } catch (e) {
       console.error('ai-moderate:', model, e?.message || e);
     }
@@ -147,7 +155,7 @@ export async function aiModerate(env, fields, opts = {}) {
   const none = { fields, hits: 0, verdict: 'ok', reason: '', used: false };
   const provider = aiProvider(env);
   if (!provider) return none;
-  const got = provider === 'claude' ? await viaClaude(env, fields) : await viaWorkersAI(env, fields, opts.models || WAI_MODELS);
+  const got = provider === 'claude' ? await viaClaude(env, fields) : await viaWorkersAI(env, fields, opts.models || WAI_MODELS, opts.debug);
   if (!got) return none;
   const { fields: masked, hits } = applyMasks(fields, got.r.masks);
   return { fields: masked, hits, verdict: got.r.verdict, reason: String(got.r.reason || '').slice(0, 120), used: true, model: got.model, masks: got.r.masks };

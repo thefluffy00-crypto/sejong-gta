@@ -660,7 +660,7 @@ on('POST', '/api/admin/ai-test', async ({ req, env }) => {
   const runs = aiProvider(env) === 'workers-ai' ? WAI_CANDIDATES.map((m) => [m]) : [undefined];
   const results = await Promise.all(runs.map(async (models) => {
     const t0 = Date.now();
-    const r = await aiModerate(env, pre, { models });
+    const r = await aiModerate(env, pre, { models, debug: true });
     // 관리자 시험 문장만 로그에 남긴다 (실제 글은 남기지 않음)
     console.log('ai-test', JSON.stringify({ model: models?.[0] || r.model, used: r.used, verdict: r.verdict, masks: r.masks }));
     return { model: models?.[0] || r.model, out: r.fields.body, verdict: r.verdict, reason: r.reason, used: r.used, ms: Date.now() - t0 };

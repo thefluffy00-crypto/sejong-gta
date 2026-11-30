@@ -24,3 +24,27 @@ test('키가 없으면 AI를 건너뛰고 그대로 돌려줌', async () => {
   const r = await aiModerate({}, { body: '그냥 글' });
   assert.deepEqual(r, { fields: { body: '그냥 글' }, hits: 0, verdict: 'ok', reason: '', used: false });
 });
+
+test('Workers AI 응답 모양 두 가지(Llama, Gemma 4) 다 읽음', async () => {
+  const ans = { masks: [{ text: '민수', kind: 'name' }], verdict: 'review', reason: '특정인 비방' };
+  for (const raw of [
+    { response: ans },
+    { response: JSON.stringify(ans) },
+    { choices: [{ message: { role: 'assistant', content: '```json\n' + JSON.stringify(ans) + '\n```' } }] },
+  ]) {
+    const env = { AI: { run: async () => raw } };
+    const r = await aiModerate(env, { body: '민수 진짜 별로' });
+    assert.equal(r.used, true);
+    assert.equal(r.fields.body, '민@ 진짜 별로');
+    assert.equal(r.verdict, 'review');
+  }
+});
+
+test('첫 모델이 실패하면 다음 모델로', async () => {
+  let n = 0;
+  const env = { AI: { run: async (m) => { n++; if (m.includes('gemma')) throw new Error('down'); return { response: { masks: [], verdict: 'ok', reason: '' } }; } } };
+  const r = await aiModerate(env, { body: '그냥 글' });
+  assert.equal(r.used, true);
+  assert.equal(n, 2);
+  assert.match(r.model, /llama/);
+});
