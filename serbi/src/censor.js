@@ -33,6 +33,9 @@ const VERBISH = /[는던된할될실신쁜의에를을도께랑서며고게니]$
 
 // 이름에 자주 쓰는 글자. 둘째·셋째 글자가 모두 여기 있어야 이름으로 본다.
 // 학생(2008~2010년생)과 선생님 세대 이름에서 흔한 글자 위주. 동사·조사로 자주 끝나는 글자(서·해·다·고·지, 형용사 꼬리 '한' 등)는 셋째 자리에서 뺐다.
+import KORCEN from './korcen-data.js';
+import COMMON_WORDS from './common-words.js';
+
 const SYL2 = new Set('민준서지현우수호윤은하연예진영재원주도건성혁태승훈석범규찬희혜정경미나아유소채다린빈시한결솔선숙순자옥철용동상근기식환종욱열균형택일인효화란령리별송애양온오창향헌홍후휘남대덕명문병보봉세신심완웅익보람슬해길광교새요다'.split(''));
 const SYL3 = new Set('민준현우수호윤은연예진영재원주건성혁태승훈석범규찬희혜정경미나아유채린빈율결서지비국구섭엽록솔선숙순자옥철용동근기식환종욱열균형택일인효화란령리별송온창향헌홍후휘남덕명문병봉세신심완웅익람슬담율빈'.split(''));
 // 위 규칙에 걸리지만 이름이 아닌 흔한 말
@@ -50,6 +53,28 @@ const COMMON3 = new Set(
 );
 // 둘째·셋째 글자가 이 조합이면 동사 꼬리나 흔한 낱말 꼬리라 이름으로 안 본다 (…해서, …기서, …원서, …지비, …남구)
 const NOT_TAIL = new Set('해서 기서 원서 지비 남구 북구 동구 서구 중구 수상 해지 했지 길지 한지 은서 나신 하신 오신 가신 계신 주신 보신 시신 나서 오서'.split(' '));
+// 2005~2012년생에게 흔한 이름. 이 이름이면 영화 리뷰에 자주 나와도(배우 김민준 등) 이름으로 본다.
+const TOP_GIVEN = new Set(`민준 서준 도윤 예준 시우 하준 주원 지호 지후 준우 준서 건우 도현 현우 지훈 우진 선우 서진 민재 현준 연우 유준 정우 승우
+  승현 시윤 준혁 은우 지환 승민 지우 유찬 윤우 민성 준영 시후 진우 지원 수현 재윤 시현 동현 수호 태윤 민규 재원 한결 민우 재민 은찬 윤호
+  시원 이준 민찬 지안 시온 성민 준호 승준 성현 이안 현서 재현 하율 지한 우빈 태민 지성 예성 민호 태현 지율 민혁 서우 성준 은호 규민 정민
+  준수 지민 윤재 하람 하진 민석 준희 서연 서윤 서현 민서 하은 하윤 윤서 지유 채원 지윤 은서 수아 다은 예은 지아 수빈 소율 예린 예원 소윤
+  하린 시은 유진 채은 윤아 유나 가은 서영 민지 예서 수민 다인 예나 서은 아린 아윤 지현 유빈 주아 은채 시아 서아 나은 지은 다연
+  지수 소연 채윤 혜원 나연 유주 민주 지혜 예지 소은 은지 수진 하나 지연 현우 동훈 상현 영훈 정훈 성훈 재훈 지영 수정 혜진 미진 은영
+  민수 철수 영수 영희 영호 성호 정호 은경 미경 미영 은정 정희 혜경 현정 경희 선영 진영 상훈 동욱 종현 성진 현주 은주 미정 혜영 선희
+  경민 예진 태희 우식 민정 수경 은희 정미 미숙 영숙 경숙 순자 정숙 현숙 명숙 경자 영미 미란 정란 혜란 수연 소영 지원 윤희 연희 정은
+  태호 태수 정수 진수 경수 상수 동수 명수 성수 영민 정민 상민 동민 형민 태민 진호 준호 영준 상준 동준 성준 정훈 태훈 성우 정우 도원
+  길동 세영 지석 동건 준기 승기 중기 지훈 병헌 우성 혜수 다니 아름`.split(/\s+/).filter(Boolean));
+const COMMON = new Set(COMMON_WORDS.match(/.{3}/g) || []);
+
+// 성씨 + 이름에 흔한 글자 두 개 + 흔한 낱말 아님 (common-words.js 만들 때도 씀)
+export function looksLikeName(w) {
+  if ([...w].length !== 3) return false;
+  const [a, b, c] = [...w];
+  if (!SURNAME1.has(a) || !SYL2.has(b) || !SYL3.has(c)) return false;
+  if (COMMON3.has(w) || NOT_NAMES.has(w) || NOT_NAMES.has(b + c) || NOT_TAIL.has(b + c)) return false;
+  return true;
+}
+
 const PARTICLE = '(?:이랑|한테|에게|께서|이가|이는|이도|이를|이랑|이한테|이에게|이네|이야|이한테|씨|님|이|가|은|는|을|를|의|도|랑|아|야|네)';
 
 const DEFAULT_BANNED = [
@@ -75,7 +100,7 @@ export function stretchNormalize(s) {
     if (p && isHangul(p)) {
       if (c === p) continue; // 스스스
       if (isHangul(c) && choIdx(c) === 11 && jong(c) === 0 && jung(c) === jung(p)) continue; // 보오, 지이
-      if (c >= 'ㅏ' && c <= 'ㅣ') continue; // 보ㅗㅗ지
+      if (c >= 'ㅏ' && c <= 'ㅣ' && c !== 'ㅣ') continue; // 보ㅗㅗ지 (ㅣ는 '시ㅣ발' 같은 데 쓰여서 둠)
     }
     n += c;
     map.push(i);
@@ -86,8 +111,77 @@ export function stretchNormalize(s) {
 
 // 성기 비속어. "보지 마", "보지 않고", "자지러지게" 같은 보통 말은 뒤에 오는 말로 걸러낸다.
 const SEX_RE = /보지|자지|보짓|자짓/g;
-const SEX_OK_NEXT = /^\s?(?:마|말|않|못|도|는|만|요|라|게|고|며|면|러|든|나|기|겠|던|니|냐|잖|진|지|ㅁ|만큼)/;
+const SEX_OK_NEXT = /^\s?(?:마|말|않|못|도|는|만|요|오|라|게|고|며|면|러|든|나|기|겠|던|니|냐|잖|진|지|ㅁ|만큼|\?)/;
 const SEX_OK_PREV_TOKEN = /(?:보지|자지|섹스|좆|씹)$/;
+
+// korcen 키워드 찾기. 띄어쓰기를 빼고(시 발), 소문자로, 늘여 쓰기를 푼 글에서 찾고,
+// 예외 목록(시발점, 시바견, 아저씨발 …)에 걸친 것은 버린다. 글자 바꾸기(1→ㅣ, 0→ㅇ …)를 한 판과 안 한 판 둘 다 본다.
+// 보지·자지는 뒤에 오는 말을 보는 SEX_RE가 더 정확해서 korcen 목록에서는 뺀다 ("찾아보지 그래")
+const KC_WORDS = KORCEN.profanity.filter((w) => !['보지', '자지', '보짓', '자짓'].includes(w));
+// korcen 예외 목록에 우리가 더한 것 (Curse-detection-data에서 잘못 걸린 말)
+const KC_FP = [...KORCEN.falsePositive, '겨운지', '뒤져봐', '뒤져보', '씨바둑', '수저야'].sort((a, b) => b.length - a.length);
+const KC_MAP = new Map(Object.entries(KORCEN.charMap).map(([k, v]) => [k.toLowerCase(), v]));
+function kcView(n, mapped) {
+  let t = '';
+  const at = [];
+  for (let i = 0; i < n.length; i++) {
+    const c = n[i];
+    // 글자 바꾸기를 하는 판에서는 띄어쓰기를 남겨 둔다. 안 그러면 "3시 1234"가 "3시ㅣ234"가 됨
+    if (!mapped && (c === ' ' || c === '\n' || c === '\t')) continue;
+    const lc = c.toLowerCase();
+    const v = mapped && KC_MAP.has(lc) ? KC_MAP.get(lc) : lc;
+    for (const ch of v) { t += ch; at.push(i); }
+  }
+  return { t, at };
+}
+// 낱말 수백 개를 하나씩 indexOf로 찾으면 긴 글에서 느려서, 첫 글자별로 묶어 둔다.
+function buildIndex(words) {
+  const by = new Map();
+  for (const w of words) {
+    const k = w[0];
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(w);
+  }
+  for (const list of by.values()) list.sort((a, b) => b.length - a.length);
+  return by;
+}
+const KC_WORD_IDX = buildIndex(KC_WORDS);
+const KC_FP_IDX = buildIndex(KC_FP);
+function scan(t, idx, cb) {
+  for (let i = 0; i < t.length; i++) {
+    const list = idx.get(t[i]);
+    if (!list) continue;
+    for (const w of list) if (t.startsWith(w, i)) cb(i, i + w.length);
+  }
+}
+// 예외 목록(시발점 …)이 덮는 자리. n 좌표
+export function korcenProtected(n) {
+  const { t, at } = kcView(n, false);
+  const out = [];
+  scan(t, KC_FP_IDX, (a, b) => out.push([at[a], at[b - 1] + 1]));
+  return out;
+}
+export function korcenSpans(n) {
+  const out = [];
+  // 예외는 띄어쓰기를 뺀 판 기준으로도 본다 ("하루 세끼 먹기"의 '세끼먹'). 글자 바꾼 판은 띄어쓰기를 남기므로 따로 막아야 함
+  const protN = korcenProtected(n);
+  const covered = (a, b) => protN.some(([p, q]) => a < q && p < b);
+  for (const mapped of [false, true]) {
+    const { t, at } = kcView(n, mapped);
+    if (!t) continue;
+    const prot = new Uint8Array(t.length);
+    scan(t, KC_FP_IDX, (a, b) => prot.fill(1, a, b));
+    scan(t, KC_WORD_IDX, (a, b) => {
+      for (let k = a; k < b; k++) if (prot[k]) return;
+      const na = at[a], nb = at[b - 1] + 1; // n 좌표
+      // 띄어쓰기를 건너뛴 매치("시 발")는 낱말 첫머리에서 시작할 때만. "금수저야 동수저"의 '야동' 같은 걸 막음
+      if (/\s/.test(n.slice(na, nb)) && na > 0 && !/\s/.test(n[na - 1])) return;
+      if (covered(na, nb)) return;
+      out.push([na, nb]);
+    });
+  }
+  return out;
+}
 
 export function chosung(s) {
   let o = '';
@@ -173,9 +267,14 @@ export function makeCensor({ names = [], banned = [] } = {}) {
     rep(/(?<![\d가-힣])\d{2,3}\s?[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호]\s?\d{4}(?!\d)/g, '** * ****');
     rep(/[\w.+\-]+@[\w\-]+(\.[\w\-]+)+/g, '***@***');
     rep(/(?<![\w@])@[A-Za-z0-9._]{3,30}/g, '@***');
-    // @ 없이 "인스타 suho1._1", "카톡 아이디: abc123"
-    rep(/((?:인스타(?:그램)?|인별|(?<![A-Za-z])(?:insta(?:gram)?|ig|tiktok|twitter|facebook|kakao|discord|id)|틱톡|트위터|페북|페이스북|카톡|카카오톡?|디코|디스코드|스냅챗?|아이디|아뒤)(?:\s*(?:아이디|아뒤|계정|id))?\s*[:：]?\s*(?:은|는|이|가)?\s*)([A-Za-z0-9._]{3,30})(?![A-Za-z0-9._])/gi,
-      (all, pre, h) => pre + '***');
+    // SNS 주소: instagram.com/아이디 → instagram.com/***
+    rep(/((?:instagram|tiktok|twitter|x|facebook|threads)\.(?:com|net)\/@?)([A-Za-z0-9._]{2,30})/gi, (all, pre) => pre + '***');
+    // @ 없이 "인스타 suho1._1", "카톡 아이디: abc123" (한국어 낱말 뒤는 무엇이든)
+    rep(/((?:인스타(?:그램)?|인별|틱톡|트위터|페북|페이스북|카톡|카카오톡?|디코|디스코드|스냅챗?|아이디|아뒤)(?:\s*(?:아이디|아뒤|계정|id))?\s*[:：]?\s*(?:은|는|이|가)?\s*)([A-Za-z0-9._]{3,30})(?![A-Za-z0-9._])/gi,
+      (all, pre) => pre + '***');
+    // 영어 낱말 뒤는 아이디처럼 생겼을 때만 (숫자·점·밑줄이 있거나 "id:"처럼 대놓고 말할 때). "Facebook updated account" 같은 건 그대로
+    rep(/((?<![A-Za-z.\/])(?:insta(?:gram)?|ig|tiktok|twitter|facebook|kakao|discord|id)(\s*(?:id|아이디|계정))?(?:\s*([:：])\s*|\s+))([A-Za-z0-9][A-Za-z0-9._]{2,29})(?![A-Za-z0-9._])/gi,
+      (all, pre, idw, colon, h) => (idw || colon || /[0-9._]/.test(h) ? pre + '***' : all));
     // 학번: 학년(1~3) 반(01~20) 번호(01~40)
     rep(/(?<![\d.,])[1-3](0[1-9]|1\d|20)(0[1-9]|[1-3]\d|40)(?![\d.,%])/g, '*****');
 
@@ -192,8 +291,9 @@ export function makeCensor({ names = [], banned = [] } = {}) {
 
     // 3-2) 이름만 쓴 경우: 김수호, 김수호가, 김수호랑
     rep(new RegExp(`(?<![가-힣ㄱ-ㅎ])([가-힣])([가-힣])([가-힣])(?=$|[^가-힣]|${PARTICLE}(?![가-힣]))`, 'g'), (all, a, b, c) => {
-      if (!SURNAME1.has(a) || !SYL2.has(b) || !SYL3.has(c)) return all;
-      if (COMMON3.has(all) || NOT_NAMES.has(all) || NOT_NAMES.has(b + c) || NOT_TAIL.has(b + c)) return all;
+      if (!looksLikeName(all)) return all;
+      // 흔한 낱말이나 유명인(영화 리뷰에 자주 나옴)은 넘어가되, 또래에게 흔한 이름이면 가린다
+      if (COMMON.has(all) && !TOP_GIVEN.has(b + c)) return all;
       return a + '@' + c;
     });
 
@@ -213,9 +313,12 @@ export function makeCensor({ names = [], banned = [] } = {}) {
       const { n, map } = stretchNormalize(s);
       const spans = [];
       const add = (ms, me) => spans.push([map[ms], me < map.length ? map[me] : s.length]);
+      for (const [a, b] of korcenSpans(n)) add(a, b);
+      const prot = korcenProtected(n);
+      const covered = (a, b) => prot.some(([p, q]) => a < q && p < b);
       for (const re of bannedRules) {
         re.lastIndex = 0;
-        for (const m of n.matchAll(re)) if (m[0].length) add(m.index, m.index + m[0].length);
+        for (const m of n.matchAll(re)) if (m[0].length && !covered(m.index, m.index + m[0].length)) add(m.index, m.index + m[0].length);
       }
       for (const m of n.matchAll(SEX_RE)) {
         const i = m.index;
@@ -234,7 +337,8 @@ export function makeCensor({ names = [], banned = [] } = {}) {
         }
         for (let k = merged.length - 1; k >= 0; k--) {
           const [a, b] = merged[k];
-          s = s.slice(0, a) + '*'.repeat(Math.min(5, b - a)) + s.slice(b);
+          const len = s.slice(a, b).replace(/\s/g, '').length || 1;
+          s = s.slice(0, a) + '*'.repeat(Math.min(5, len)) + s.slice(a, b).match(/\s*$/)[0] + s.slice(b);
           hits++;
         }
       }

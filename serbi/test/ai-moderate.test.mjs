@@ -42,9 +42,9 @@ test('Workers AI 응답 모양 두 가지(Llama, Gemma 4) 다 읽음', async () 
 
 test('첫 모델이 실패하면 다음 모델로', async () => {
   let n = 0;
-  const env = { AI: { run: async (m) => { n++; if (m.includes('gemma')) throw new Error('down'); return { response: { masks: [], verdict: 'ok', reason: '' } }; } } };
+  const env = { AI: { run: async (m) => { n++; if (m.includes('llama')) throw new Error('down'); return { response: { masks: [], verdict: 'ok', reason: '' } }; } } };
   const r = await aiModerate(env, { body: '그냥 글' });
   assert.equal(r.used, true);
   assert.equal(n, 2);
-  assert.match(r.model, /llama/);
+  assert.match(r.model, /gemma/);
 });

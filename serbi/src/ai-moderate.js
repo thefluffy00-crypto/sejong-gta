@@ -13,10 +13,10 @@ import { maskName } from './censor.js';
 
 const MODEL = 'claude-haiku-5-5';
 // Workers AI 모델. 첫 번째가 실패(형식 오류 등)하면 다음 것으로 한 번 더 시도.
-// Gemma 4가 기본(한국어가 낫고 Llama보다 4배 이상 싸서 무료 한도로 하루 약 750건). 응답이 없으면 Llama로 한 번 더.
-export const WAI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+// Llama 3.3 70B가 기본(관리자가 시험해 보고 더 잘 가린다고 고름. 무료 한도로 하루 약 180건). 응답이 없으면 Gemma 4로 한 번 더.
+export const WAI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/google/gemma-4-26b-a4b-it'];
 // 관리 화면 "AI 검열 시험"에서 나란히 비교하는 후보
-export const WAI_CANDIDATES = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+export const WAI_CANDIDATES = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/google/gemma-4-26b-a4b-it'];
 
 const KINDS = ['name', 'contact', 'address', 'id', 'profanity', 'sexual'];
 const Result = z.object({

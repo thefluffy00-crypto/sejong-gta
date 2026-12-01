@@ -157,6 +157,9 @@ GitHub Pages로 배포: https://thefluffy00-crypto.github.io/sejong-gta/ (main �
 
 - Cloudflare Workers + D1. 배포 주소 https://serbi.serbi.workers.dev (계정 thefluffy00, D1 `serbi`). serbi.kr 도메인은 아직 안 삼.
 - 배포: `cd serbi && CLOUDFLARE_API_TOKEN=proxy-injected CLOUDFLARE_ACCOUNT_ID=53139dd67b7748e13ee36e4b6543bbe0 npx wrangler deploy`. 토큰은 환경 sejong-gta의 network secret(api.cloudflare.com)으로 프록시가 넣어 줌. 그래서 Workers Static Assets 업로드(JWT)가 401 나서, 화면 파일을 Worker에 Text 모듈로 묶음(`public/app.txt.js`).
-- 검열: `src/censor.js`(단어 규칙, `test/false-positive.txt` 오탐 0 유지) → `src/ai-moderate.js`(Workers AI Gemma 4, 실패 시 Llama 3.3. ANTHROPIC_API_KEY 비밀값이 있으면 Claude Haiku 5.5). AI는 가릴 조각만 돌려주고 글을 다시 쓰지 않음.
+- 검열: `src/censor.js`(단어 규칙, `test/false-positive.txt` 오탐 0 유지) → `src/ai-moderate.js`(Workers AI **Llama 3.3이 기본**(사용자가 시험해 보고 고름), 실패 시 Gemma 4. ANTHROPIC_API_KEY 비밀값이 있으면 Claude Haiku 5.5). AI는 가릴 조각만 돌려주고 글을 다시 쓰지 않음.
+- 비속어 목록은 korcen.ts(Apache-2.0)에서 `tools/build-korcen.mjs`로, 흔한 낱말은 NSMC(CC0)에서 `tools/build-common-words.mjs`로 생성. 라이선스 "확인 필요" 목록은 넣지 말 것.
+- 정확도는 Curse-detection-data(MIT)로 잼: 욕설 56.9% / 오탐 1.3%(대부분 '존나'). 규칙을 고치면 이 숫자와 `npm test`를 같이 볼 것. **배포는 `npm test`가 다 통과할 때만** (한 번 실패한 채로 배포한 적 있음).
+- Workers 무료 플랜 CPU 한도 10ms: 1만 자 글 검열 약 2.7ms. 키워드는 첫 글자별 색인으로 찾음.
 - 로그 보기: Workers Observability API(`/workers/observability/telemetry/query`). 실제 글 내용은 로그에 안 남김, 관리자 "AI 검열 시험"만 남김.
 - 운영 DB에 시험용 관리자 계정을 몰래 만들지 말 것(자동 검사가 막음). 검증은 관리자(사용자)가 관리 화면에서 하게 할 것.

@@ -48,7 +48,7 @@ test('신상정보', () => {
 
 test('금지어', () => {
   assert.equal(t('아 시발 망함'), '아 ** 망함');
-  assert.equal(t('시 발'), '***');
+  assert.equal(t('시 발'), '**');
 });
 
 test('검열 횟수', () => {
@@ -104,4 +104,21 @@ test('늘여 쓴 비속어, 문맥 보는 성기 비속어', () => {
   for (const s of ['보지 마', '숙제 보지 말고 해', '자지 마 내일 시험', '자지러지게 웃었다', '유튜브 보지 않음', '보지는 않았어', '찾아보지 그래', '해보지도 않고']) {
     assert.equal(dt(s), s, s);
   }
+});
+
+test('korcen 목록 + 예외', () => {
+  for (const [a, b] of [['개새끼야', '***야'], ['미친놈', '***'], ['느금마', '***'], ['씨8 뭐야', '** 뭐야'], ['ㅅ ㅂ 83점', '** 83점'], ['개 새끼야', '***야']]) assert.equal(dt(a), b, a);
+  for (const s of ['시발점에서 시작', '시바견 귀여움', '아저씨발 냄새', '하루 세끼 먹기', '다시 발로 차', '금수저야 동수저야?', '3시 1234번 버스', '지겨운지 모르겠다', '뒤져봐~', 'Facebook updated account']) {
+    assert.equal(dt(s), s, s);
+  }
+});
+
+test('흔한 낱말은 이름으로 안 봄, 또래 흔한 이름은 배우와 같아도 가림', () => {
+  for (const s of ['연예인 누구 좋아함', '지하철 타고 감', '노동자 인권', '이미지가 좋음']) assert.equal(dt(s), s, s);
+  assert.equal(dt('김민준 진짜'), '김@준 진짜');
+  assert.equal(dt('최민수 쌤'), '최@수 쌤');
+});
+
+test('SNS 주소', () => {
+  assert.equal(dt('https://instagram.com/dubnitskiy_david?x=1'), 'https://instagram.com/***?x=1');
 });
